@@ -174,7 +174,7 @@ watch(open, (v) => {
     <div v-if="meta && !meta.ai" class="ai-off">
       <div class="ai-off-icon">✦</div>
       <h3>AI isn't set up on this instance</h3>
-      <p class="text-2">The designer uses Claude. Whoever runs this instance can turn it on by setting <code>ANTHROPIC_API_KEY</code> (and optionally <code>AI_MODEL</code>) and restarting. Until then, you can start from a preset and fine-tune everything by hand.</p>
+      <p class="text-2">The designer uses Claude. Whoever runs this instance can turn it on by setting <code>AI_API_KEY</code> (a Hack Club AI or Anthropic key) and restarting. Until then, you can start from a preset and fine-tune everything by hand.</p>
     </div>
 
     <!-- working -->

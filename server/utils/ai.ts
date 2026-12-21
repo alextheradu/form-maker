@@ -9,8 +9,97 @@ import { FIELD_TYPES } from "../../shared/forms/types";
 let client: Anthropic | null = null;
 export const aiEnabled = () => !!env.ai.apiKey;
 function anthropic() {
-  if (!aiEnabled()) throw createError({ statusCode: 503, statusMessage: "AI isn't set up on this instance (ANTHROPIC_API_KEY is missing)" });
   return (client ??= new Anthropic({ apiKey: env.ai.apiKey, baseURL: env.ai.baseUrl }));
+}
+
+/** Something to show the model: text, or an image as base64. */
+type Part = { type: "text"; text: string } | { type: "image"; mime: string; data: string };
+
+/**
+ * Asks the model for JSON matching `schema` and returns it parsed. Works with the Anthropic API
+ * (AI_PROVIDER=anthropic) or any OpenAI-compatible chat completions API such as Hack Club AI
+ * (AI_PROVIDER=openai). Either way the answer is only trusted after the caller sanitizes it.
+ */
+async function askJson(opts: { system: string; parts: Part[]; schema: Record<string, unknown>; name: string; what: string }): Promise<unknown> {
+  if (!aiEnabled()) throw createError({ statusCode: 503, statusMessage: "AI isn't set up on this instance (AI_API_KEY / ANTHROPIC_API_KEY is missing)" });
+  const text = env.ai.provider === "openai" ? await askOpenAiCompatible(opts) : await askAnthropic(opts);
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Some models wrap JSON in a code fence or add a sentence; take the outermost object.
+    const m = /\{[\s\S]*\}/.exec(text.replace(/```(?:json)?/g, ""));
+    if (m) {
+      try {
+        return JSON.parse(m[0]);
+      } catch {
+        /* fall through */
+      }
+    }
+    throw createError({ statusCode: 502, statusMessage: `The ${opts.what}'s answer wasn't valid. Try again.` });
+  }
+}
+
+async function askAnthropic(opts: { system: string; parts: Part[]; schema: Record<string, unknown>; what: string }): Promise<string> {
+  const model = env.ai.model;
+  const supportsFallback = /^claude-(opus-5|fable-5|sonnet-5-5|mythos-5)/.test(model);
+  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = opts.parts.map((p) =>
+    p.type === "text" ? { type: "text", text: p.text } : { type: "image", source: { type: "base64", media_type: p.mime as "image/png", data: p.data } },
+  );
+  const stream = anthropic().beta.messages.stream({
+    model,
+    max_tokens: 32000,
+    system: opts.system,
+    messages: [{ role: "user", content }],
+    output_config: { effort: env.ai.effort, format: { type: "json_schema", schema: opts.schema } },
+    ...(supportsFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+  });
+  const msg = await stream.finalMessage();
+  if (msg.stop_reason === "refusal") throw createError({ statusCode: 422, statusMessage: `The ${opts.what} declined this request. Try something different.` });
+  if (msg.stop_reason === "max_tokens") throw createError({ statusCode: 502, statusMessage: `The ${opts.what} ran out of room. Try again with less to read.` });
+  return msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+}
+
+/** OpenAI-style chat completions (Hack Club AI, OpenRouter, OpenAI…), with strict JSON schema output. */
+async function askOpenAiCompatible(opts: { system: string; parts: Part[]; schema: Record<string, unknown>; name: string; what: string }): Promise<string> {
+  const onlyText = opts.parts.every((p) => p.type === "text");
+  const user = onlyText
+    ? opts.parts.map((p) => (p as { text: string }).text).join("\n\n")
+    : opts.parts.map((p) => (p.type === "text" ? { type: "text", text: p.text } : { type: "image_url", image_url: { url: `data:${p.mime};base64,${p.data}` } }));
+  const body = (withSchema: boolean) =>
+    JSON.stringify({
+      model: env.ai.model,
+      max_tokens: 32000,
+      reasoning_effort: env.ai.effort === "xhigh" || env.ai.effort === "max" ? "high" : env.ai.effort,
+      messages: [
+        { role: "system", content: withSchema ? opts.system : `${opts.system}\n\nReply with only a JSON object matching this JSON schema, no other text:\n${JSON.stringify(opts.schema)}` },
+        { role: "user", content: user },
+      ],
+      ...(withSchema ? { response_format: { type: "json_schema", json_schema: { name: opts.name, strict: true, schema: opts.schema } } } : {}),
+    });
+  const call = (withSchema: boolean) =>
+    fetch(`${env.ai.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.ai.apiKey}`, "Content-Type": "application/json" },
+      body: body(withSchema),
+      signal: AbortSignal.timeout(300_000),
+    });
+  let res = await call(true);
+  // A model or gateway that rejects json_schema gets the schema in the prompt instead.
+  if (res.status === 400) res = await call(false);
+  const json = (await res.json().catch(() => null)) as {
+    choices?: { message?: { content?: string | null; refusal?: string | null }; finish_reason?: string }[];
+    error?: { message?: string } | string;
+  } | null;
+  if (!res.ok) {
+    const detail = typeof json?.error === "string" ? json.error : (json?.error?.message ?? `HTTP ${res.status}`);
+    if (res.status === 401 || res.status === 403) throw createError({ statusCode: 502, statusMessage: `The AI provider rejected the API key (${detail})` });
+    if (res.status === 429) throw createError({ statusCode: 429, statusMessage: "The AI provider is rate limiting us. Try again in a minute." });
+    throw createError({ statusCode: 502, statusMessage: `The AI provider said: ${String(detail).slice(0, 200)}` });
+  }
+  const choice = json?.choices?.[0];
+  if (choice?.message?.refusal) throw createError({ statusCode: 422, statusMessage: `The ${opts.what} declined this request. Try something different.` });
+  if (choice?.finish_reason === "length") throw createError({ statusCode: 502, statusMessage: `The ${opts.what} ran out of room. Try again with less to read.` });
+  return choice?.message?.content ?? "";
 }
 
 // ---------- JSON schema helpers (structured outputs: every key required, no extras) ----------
@@ -454,10 +543,10 @@ export async function gatherContext(req: ThemeRequest): Promise<Ctx> {
 export async function designTheme(req: ThemeRequest, user: { id: string }) {
   const ctx = await gatherContext(req);
 
-  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [];
+  const content: Part[] = [];
   for (const img of ctx.images) {
     content.push({ type: "text", text: img.label });
-    content.push({ type: "image", source: { type: "base64", media_type: img.mime as "image/png", data: img.data } });
+    content.push({ type: "image", mime: img.mime, data: img.data });
   }
   if (ctx.text.length) content.push({ type: "text", text: `REFERENCE MATERIAL\n\n${ctx.text.join("\n")}` });
   content.push({
@@ -473,26 +562,7 @@ export async function designTheme(req: ThemeRequest, user: { id: string }) {
       .join("\n\n"),
   });
 
-  const model = env.ai.model;
-  const supportsFallback = /^claude-(opus-5|fable-5|sonnet-5-5|mythos-5)/.test(model);
-  const stream = anthropic().beta.messages.stream({
-    model,
-    max_tokens: 32000,
-    system: SYSTEM,
-    messages: [{ role: "user", content }],
-    output_config: { effort: env.ai.effort, format: { type: "json_schema", schema: THEME_SCHEMA } },
-    ...(supportsFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-  });
-  const msg = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") throw createError({ statusCode: 422, statusMessage: "The designer declined this request. Try different references." });
-  if (msg.stop_reason === "max_tokens") throw createError({ statusCode: 502, statusMessage: "The designer ran out of room. Try again with fewer references." });
-  const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    throw createError({ statusCode: 502, statusMessage: "The designer's answer wasn't valid. Try again." });
-  }
+  const raw = await askJson({ system: SYSTEM, parts: content, schema: THEME_SCHEMA, name: "form_theme", what: "designer" });
   const theme = await importAssets(sanitizeTheme(raw, DEFAULT_THEME), ctx, user);
   return { theme, sources: ctx.sources, usedImages: ctx.images.length, assetsFound: ctx.assets.length };
 }
@@ -549,24 +619,5 @@ type AiForm = { title: string; description: string; pages: { title: string; fiel
 const FORM_SYSTEM = `You write online forms for a form builder used by Hack Club (a nonprofit network of teen coders) and anyone else. Given a description, write a complete, well-organized form: clear friendly questions, sensible field types, required only where it matters, related short fields side by side (width half/third), logical pages for long forms (3-8 questions per page), and a warm thank-you screen. Use statement blocks for context where helpful. Field types: ${FIELD_TYPES.join(", ")}. Use "github" for code repos, "file" for uploads, "scale" (min 0 max 10) for NPS, "rating" for stars, "availability" for weekly schedules, "timezone" for time zones, "address" for shipping, "consent" for agreements (options are the statements). For Hack Club programs, prefill name/email/address from the person's Hack Club account.`;
 
 export async function writeForm(prompt: string) {
-  const model = env.ai.model;
-  const supportsFallback = /^claude-(opus-5|fable-5|sonnet-5-5|mythos-5)/.test(model);
-  const stream = anthropic().beta.messages.stream({
-    model,
-    max_tokens: 32000,
-    system: FORM_SYSTEM,
-    messages: [{ role: "user", content: prompt.slice(0, 8000) }],
-    output_config: { effort: env.ai.effort, format: { type: "json_schema", schema: FORM_SCHEMA } },
-    ...(supportsFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-  });
-  const msg = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") throw createError({ statusCode: 422, statusMessage: "The AI declined to write that form." });
-  const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  let out: AiForm;
-  try {
-    out = JSON.parse(text);
-  } catch {
-    throw createError({ statusCode: 502, statusMessage: "The AI's answer wasn't valid. Try again." });
-  }
-  return out;
+  return (await askJson({ system: FORM_SYSTEM, parts: [{ type: "text", text: prompt.slice(0, 8000) }], schema: FORM_SCHEMA, name: "form", what: "AI" })) as AiForm;
 }

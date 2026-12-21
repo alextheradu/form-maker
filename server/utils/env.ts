@@ -38,11 +38,20 @@ export const env = {
     return list(process.env.ALLOWED_CREATORS);
   },
   get ai() {
+    const base = process.env.AI_BASE_URL?.trim() || "";
+    // "openai" for OpenAI-compatible chat completions APIs (Hack Club AI, OpenRouter…); "anthropic" otherwise.
+    const provider: "anthropic" | "openai" =
+      process.env.AI_PROVIDER === "openai" || process.env.AI_PROVIDER === "anthropic"
+        ? process.env.AI_PROVIDER
+        : /ai\.hackclub\.com|openrouter\.ai|api\.openai\.com/.test(base)
+          ? "openai"
+          : "anthropic";
     return {
-      apiKey: process.env.ANTHROPIC_API_KEY || process.env.AI_API_KEY || "",
-      /** Anthropic API, or anything that speaks it (a proxy, a gateway). */
-      baseUrl: url("AI_BASE_URL", process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"),
-      model: process.env.AI_MODEL || "claude-opus-5-5",
+      provider,
+      apiKey: process.env.AI_API_KEY || process.env.ANTHROPIC_API_KEY || "",
+      /** Anthropic API (or a gateway that speaks it), or an OpenAI-compatible base URL ending in /v1. */
+      baseUrl: url("AI_BASE_URL", provider === "openai" ? "https://ai.hackclub.com/proxy/v1" : process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"),
+      model: process.env.AI_MODEL || (provider === "openai" ? "anthropic/claude-opus-5.5" : "claude-opus-5-5"),
       effort: (process.env.AI_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max",
     };
   },

@@ -18,7 +18,7 @@ A free, open form builder for Hack Club. It does what Fillout and Typeform do wi
 
 **Design**: 5 layouts (classic card, one question at a time, split screen, minimal, chat). Backgrounds can be solid, gradient, image (blur, overlay), 8 patterns or 4 animated styles. You can set colors, Google or custom fonts, radii, borders, shadows, glass, input, choice and button styles, and window, retro window, terminal, browser, paper or sticker chrome. Progress styles, logo, cover image, page images and scoped custom CSS are all supported. There are 14 presets and a theme library.
 
-**AI** (optional, Claude):
+**AI** (optional, Claude through Hack Club AI or the Anthropic API):
 - **Design a theme:** from a description, a GitHub repo (it reads the CSS, components, fonts and wallpapers), a website, or screenshots. It copies the repo's images and fonts into the app.
 - **Write a whole form:** from a description.
 
@@ -37,7 +37,7 @@ Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people
 1. **Make a Hack Club Auth app** at auth.hackclub.com with redirect URI `https://<your-domain>/auth/callback`.
 2. **Create the app in Orchard** from this repo (it has a Dockerfile). Port **3000**, reach **Public link**.
 3. **Add a Postgres database** in the same project and bind it to the app as `DATABASE_URL` (Variables → Use a resource). Migrations run on start.
-4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `ANTHROPIC_API_KEY`, `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
+4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `AI_API_KEY` (plus `AI_BASE_URL=https://ai.hackclub.com/proxy/v1` and `AI_MODEL=anthropic/claude-opus-5.5` for Hack Club AI), `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
 5. **Deploy.** The health check is `GET /api/health`.
 
 Every external endpoint (Hack Club Auth, the Anthropic API, GitHub, Slack, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.

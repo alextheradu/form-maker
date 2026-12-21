@@ -299,7 +299,7 @@ const AI_IDEAS = [
           <div v-else class="ai-off">
             <div class="ai-off-icon">✦</div>
             <h3>AI isn't set up on this instance</h3>
-            <p class="text-2">Set <code>ANTHROPIC_API_KEY</code> to let people describe a form and get it written for them. Templates work without it.</p>
+            <p class="text-2">Set <code>AI_API_KEY</code> to let people describe a form and get it written for them. Templates work without it.</p>
           </div>
         </div>
 
