@@ -1,0 +1,43 @@
+{
+  "name": "formwork",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "preview": "node .output/server/index.mjs",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "db:generate": "drizzle-kit generate",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "aws4fetch": "^1.0.20",
+    "drizzle-orm": "^0.45.4",
+    "nodemailer": "^10.6.8",
+    "nuxt": "^4.7.1",
+    "nuxt-auth-utils": "^0.6.5",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
+    "vue": "^3.5.48",
+    "vue-draggable-plus": "^0.6.1",
+    "vue-router": "^5.7.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.4.4"
+  }
+}

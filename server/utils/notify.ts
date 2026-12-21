@@ -1,0 +1,227 @@
+// Everything that leaves the app when a response changes: Slack DMs and channel posts, emails and
+// webhooks. Failures are logged and recorded, never thrown at the person submitting.
+
+import { createHmac } from "node:crypto";
+import { eq } from "drizzle-orm";
+import nodemailer, { type Transporter } from "nodemailer";
+import { responseEvents, webhookDeliveries, type Form, type FormVersion, type Response, type User } from "../db/schema";
+import { allFields } from "../../shared/forms/logic";
+import { displayAnswer, exportValue, isInput } from "../../shared/forms/fields";
+import { defaultMessage, renderMessage, renderPlain } from "../../shared/forms/messages";
+import { STATUS_LABEL, type FileRef, type FormDefinition, type MessageKind, type WebhookEvent } from "../../shared/forms/types";
+
+// ---------- Slack ----------
+
+export const slackEnabled = () => !!env.slackBotToken;
+
+async function slackApi(method: string, body: Record<string, unknown>) {
+  const res = await fetch(`https://slack.com/api/${method}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.slackBotToken}`, "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!json.ok) throw new Error(`Slack ${method}: ${json.error ?? res.status}`);
+  return json;
+}
+
+export async function slackDm(slackId: string, text: string) {
+  if (!slackEnabled()) return false;
+  await slackApi("chat.postMessage", { channel: slackId, text, unfurl_links: false, unfurl_media: false });
+  return true;
+}
+
+export async function slackInvite(channelId: string, slackId: string) {
+  if (!slackEnabled()) throw new Error("Slack isn't set up");
+  try {
+    await slackApi("conversations.invite", { channel: channelId, users: slackId });
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("already_in_channel")) return;
+    throw e;
+  }
+}
+
+async function slackPost(form: Form, text: string) {
+  const s = form.settings;
+  if (s.slackWebhookUrl) {
+    const res = await fetch(s.slackWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`Slack webhook ${res.status}`);
+  }
+  if (s.slackChannelId && slackEnabled()) await slackApi("chat.postMessage", { channel: s.slackChannelId, text, unfurl_links: false });
+}
+
+// ---------- email ----------
+
+let mailer: Transporter | null = null;
+export const emailEnabled = () => !!(env.smtp.url && env.smtp.from);
+export async function sendEmail(to: string | string[], subject: string, text: string) {
+  if (!emailEnabled()) return false;
+  mailer ??= nodemailer.createTransport(env.smtp.url);
+  await mailer.sendMail({ from: env.smtp.from, to, subject, text });
+  return true;
+}
+
+// ---------- shared bits ----------
+
+const adminLink = (form: Form, r: Response) => `${env.baseUrl}/forms/${form.id}/responses?r=${r.id}`;
+export const formLink = (form: Pick<Form, "slug">) => `${env.baseUrl}/f/${form.slug}`;
+
+function answerLines(def: FormDefinition, r: Response, files: Map<string, FileRef>, limit = 40) {
+  return allFields(def)
+    .filter((f) => isInput(f.type) && r.answers[f.id] !== undefined)
+    .slice(0, limit)
+    .map((f) => `${f.label.replace(/\{\{[^}]+\}\}/g, "…")}: ${displayAnswer(f, r.answers[f.id], files)}`);
+}
+
+async function recordEvent(responseId: string, kind: string, body: string | null, meta: Record<string, unknown>, actorId: string | null = null) {
+  await db.insert(responseEvents).values({ responseId, actorId, kind, body, meta }).catch((e) => console.error("[notify] couldn't record event", e));
+}
+
+// ---------- webhooks ----------
+
+export function webhookPayload(event: WebhookEvent, form: Form, def: FormDefinition, r: Response) {
+  const fields = allFields(def).filter((f) => isInput(f.type));
+  return {
+    event,
+    form: { id: form.id, slug: form.slug, title: form.title },
+    response: {
+      id: r.id,
+      status: r.status,
+      submittedAt: r.submittedAt,
+      updatedAt: r.updatedAt,
+      score: r.score,
+      decisionNote: r.decisionNote,
+      respondent: r.snapshot,
+      answers: Object.fromEntries(fields.filter((f) => r.answers[f.id] !== undefined).map((f) => [f.ref ?? f.id, exportValue(f, r.answers[f.id])])),
+      answersById: r.answers,
+      variables: r.meta.variables ?? {},
+      urlParams: r.meta.url ?? {},
+    },
+  };
+}
+
+export async function deliverWebhook(form: Form, hook: { url: string; secret?: string }, event: string, payload: unknown, responseId: string | null) {
+  const body = JSON.stringify(payload);
+  const started = Date.now();
+  const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": "Formwork-Webhooks/1", "X-Formwork-Event": event, "X-Formwork-Delivery": crypto.randomUUID() };
+  if (hook.secret) headers["X-Formwork-Signature"] = `sha256=${createHmac("sha256", hook.secret).update(body).digest("hex")}`;
+  let status: number | null = null;
+  let error: string | null = null;
+  try {
+    const { res } = await safeFetch(hook.url, { method: "POST", headers, body, timeoutMs: 10_000, maxBytes: 64 * 1024 });
+    status = res.status;
+    if (!res.ok) error = `HTTP ${res.status}`;
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  await db
+    .insert(webhookDeliveries)
+    .values({ formId: form.id, responseId, url: hook.url, event, status, ok: !error, error, durationMs: Date.now() - started })
+    .catch(() => {});
+  return { ok: !error, status, error };
+}
+
+async function fireWebhooks(form: Form, event: WebhookEvent, def: FormDefinition, r: Response) {
+  const hooks = form.settings.webhooks.filter((w) => w.enabled && w.events.includes(event));
+  if (!hooks.length) return;
+  const payload = webhookPayload(event, form, def, r);
+  await Promise.all(hooks.map((h) => deliverWebhook(form, h, event, payload, r.id)));
+}
+
+// ---------- what happens on submit ----------
+
+export async function onSubmitted(form: Form, version: FormVersion, r: Response, user: User | null, files: Map<string, FileRef>, firstSubmit: boolean) {
+  const def = version.definition;
+  const s = form.settings;
+  const tasks: Promise<unknown>[] = [];
+  const who = r.snapshot?.name ?? r.snapshot?.email ?? "Someone";
+  const event: WebhookEvent = firstSubmit ? "response.submitted" : "response.updated";
+
+  tasks.push(fireWebhooks(form, event, def, r));
+
+  if (firstSubmit) {
+    // Team channel / inbox
+    if (s.slackWebhookUrl || s.slackChannelId) {
+      const lines = answerLines(def, r, files, 6).map((l) => `• ${l.length > 200 ? `${l.slice(0, 200)}…` : l}`);
+      tasks.push(slackPost(form, `📥 New response to *${form.title}* from ${who}\n${lines.join("\n")}\n<${adminLink(form, r)}|Open it>`).catch((e) => console.error("[notify] slack channel", e.message)));
+    }
+    if (s.notifyEmails.length) {
+      tasks.push(
+        sendEmail(s.notifyEmails, `New response: ${form.title}`, `${who} filled in ${form.title}.\n\n${answerLines(def, r, files).join("\n")}\n\nOpen it: ${adminLink(form, r)}`).catch((e) =>
+          console.error("[notify] owner email", e.message),
+        ),
+      );
+    }
+    // The person who sent it
+    if (s.notifyOnSubmit && r.snapshot?.slackId) {
+      const text = renderMessage(s.messages.received ?? defaultMessage("received"), { name: r.snapshot.name, form: form.title, reviewerSlackId: null, note: null, link: formLink(form) });
+      tasks.push(
+        slackDm(r.snapshot.slackId, text)
+          .then(async (sent) => {
+            if (sent) await recordEvent(r.id, "notify", text, { kind: "received", via: "slack" });
+          })
+          .catch((e) => console.error("[notify] received DM", e.message)),
+      );
+    }
+    const ec = s.emailConfirmation;
+    if (ec.enabled) {
+      const fieldEmail = ec.fieldId ? r.answers[ec.fieldId] : undefined;
+      const to = typeof fieldEmail === "string" ? fieldEmail : (user?.email ?? r.snapshot?.email);
+      if (to) {
+        const ctx = { name: r.snapshot?.name ?? null, form: form.title, reviewerSlackId: null, note: null, link: formLink(form) };
+        const body = renderPlain(ec.body, ctx) + (ec.includeAnswers ? `\n\n${answerLines(def, r, files).join("\n")}` : "");
+        tasks.push(sendEmail(to, renderPlain(ec.subject, ctx), body).catch((e) => console.error("[notify] confirmation email", e.message)));
+      }
+    }
+  }
+  await Promise.all(tasks);
+}
+
+// ---------- decisions ----------
+
+/** Tells them about a decision (Slack DM first, email as fallback) and runs accept actions. Returns lines for the timeline. */
+export async function onDecided(form: Form, version: FormVersion, r: Response, kind: MessageKind, reviewer: User, notify: boolean): Promise<string[]> {
+  const s = form.settings;
+  const lines: string[] = [];
+  const tasks: Promise<unknown>[] = [fireWebhooks(form, "response.decided", version.definition, r)];
+  const ctx = { name: r.snapshot?.name ?? null, form: form.title, reviewerSlackId: reviewer.slackId, reviewerName: reviewer.name, note: r.decisionNote, link: formLink(form) };
+  const template = s.messages[kind] ?? defaultMessage(kind);
+  if (notify) {
+    if (r.snapshot?.slackId && slackEnabled()) {
+      tasks.push(
+        slackDm(r.snapshot.slackId, renderMessage(template, ctx))
+          .then(() => lines.push("Sent them a Slack DM"))
+          .catch((e) => lines.push(`Slack DM failed: ${e.message}`)),
+      );
+    } else if (r.snapshot?.email && emailEnabled()) {
+      tasks.push(
+        sendEmail(r.snapshot.email, `${form.title}: ${STATUS_LABEL[r.status]}`, renderPlain(template, ctx))
+          .then(() => lines.push("Emailed them"))
+          .catch((e) => lines.push(`Email failed: ${e.message}`)),
+      );
+    } else lines.push("Couldn't notify them: no Slack ID or email, or Slack/email isn't set up");
+  }
+  if (kind === "accepted" && s.acceptSlackChannels.length) {
+    if (!r.snapshot?.slackId) lines.push("Couldn't add them to Slack channels: no Slack ID");
+    else
+      for (const ch of s.acceptSlackChannels)
+        tasks.push(
+          slackInvite(ch, r.snapshot.slackId)
+            .then(() => lines.push(`Added them to Slack channel ${ch}`))
+            .catch((e) => lines.push(`Couldn't add them to ${ch}: ${e.message}`)),
+        );
+  }
+  await Promise.all(tasks);
+  return lines;
+}
+
+export async function onWithdrawn(form: Form, version: FormVersion, r: Response) {
+  await fireWebhooks(form, "response.withdrawn", version.definition, r);
+}
+
+export async function filesFor(responseId: string): Promise<Map<string, FileRef>> {
+  const { files } = await import("../db/schema");
+  const rows = await db.select({ id: files.id, name: files.name, size: files.size, mime: files.mime }).from(files).where(eq(files.responseId, responseId));
+  return new Map(rows.map((f) => [f.id, f]));
+}
