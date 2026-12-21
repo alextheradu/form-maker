@@ -38,6 +38,7 @@
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
-    "vue-tsc": "^3.4.4"
-  }
+    "vue-tsc": "^3.2.0"
+  },
+  "packageManager": "pnpm@12.30.1"
 }
