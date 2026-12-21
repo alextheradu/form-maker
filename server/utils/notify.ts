@@ -64,10 +64,10 @@ export async function sendEmail(to: string | string[], subject: string, text: st
 
 // ---------- shared bits ----------
 
-const adminLink = (form: Form, r: Response) => `${env.baseUrl}/forms/${form.id}/responses?r=${r.id}`;
+export const adminLink = (form: Form, r: Response) => `${env.baseUrl}/forms/${form.id}/results?r=${r.id}`;
 export const formLink = (form: Pick<Form, "slug">) => `${env.baseUrl}/f/${form.slug}`;
 
-function answerLines(def: FormDefinition, r: Response, files: Map<string, FileRef>, limit = 40) {
+export function answerLines(def: FormDefinition, r: Response, files: Map<string, FileRef>, limit = 40) {
   return allFields(def)
     .filter((f) => isInput(f.type) && r.answers[f.id] !== undefined)
     .slice(0, limit)
@@ -138,13 +138,13 @@ export async function onSubmitted(form: Form, version: FormVersion, r: Response,
   const who = r.snapshot?.name ?? r.snapshot?.email ?? "Someone";
   const event: WebhookEvent = firstSubmit ? "response.submitted" : "response.updated";
 
-  tasks.push(fireWebhooks(form, event, def, r));
+  tasks.push(fireWebhooks(form, event, def, r), runIntegrations(form, def, r, files, firstSubmit));
 
   if (firstSubmit) {
     // Team channel / inbox
     if (s.slackWebhookUrl || s.slackChannelId) {
       const lines = answerLines(def, r, files, 6).map((l) => `• ${l.length > 200 ? `${l.slice(0, 200)}…` : l}`);
-      tasks.push(slackPost(form, `📥 New response to *${form.title}* from ${who}\n${lines.join("\n")}\n<${adminLink(form, r)}|Open it>`).catch((e) => console.error("[notify] slack channel", e.message)));
+      tasks.push(slackPost(form, `New response to *${form.title}* from ${who}\n${lines.join("\n")}\n<${adminLink(form, r)}|Open it>`).catch((e) => console.error("[notify] slack channel", e.message)));
     }
     if (s.notifyEmails.length) {
       tasks.push(

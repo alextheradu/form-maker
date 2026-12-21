@@ -1,86 +1,58 @@
 <script setup lang="ts">
-// Native select, or a type-to-filter combobox when the field is searchable (long lists).
+// Dropdown and multiselect, with type-to-filter.
+import { ComboboxAnchor, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxPortal, ComboboxRoot, ComboboxTrigger, ComboboxViewport } from "reka-ui";
 import type { FormField } from "#shared/forms/types";
-import { RUN } from "../context";
+import { FIELD_EDIT, RUN } from "../context";
 
-const props = defineProps<{ field: FormField; modelValue: unknown; disabled?: boolean; inputId: string; invalid?: boolean }>();
+const props = defineProps<{ field: FormField; modelValue: unknown; disabled?: boolean; inputId: string; invalid?: boolean; describedBy?: string }>();
 const emit = defineEmits<{ "update:modelValue": [unknown]; picked: [] }>();
 const run = inject(RUN)!;
-const value = computed(() => (typeof props.modelValue === "string" ? props.modelValue : ""));
-const current = computed(() => props.field.options?.find((o) => o.id === value.value));
+const edit = inject(FIELD_EDIT, null);
+const multi = computed(() => props.field.type === "multi_select");
+const labelOf = (id: unknown) => props.field.options?.find((o) => o.id === id)?.label ?? "";
+const picks = computed<string[]>(() => (Array.isArray(props.modelValue) ? (props.modelValue as string[]) : []));
+const placeholder = computed(() => props.field.placeholder || run.labels.choose);
 
-const query = ref("");
-const open = ref(false);
-const active = ref(0);
-const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  const opts = props.field.options ?? [];
-  return q ? opts.filter((o) => o.label.toLowerCase().includes(q)) : opts;
+const model = computed({
+  get: () => (multi.value ? picks.value : ((props.modelValue as string) ?? "")),
+  set: (v) => {
+    if (multi.value && props.field.max && (v as string[]).length > props.field.max) return;
+    emit("update:modelValue", v);
+    if (!multi.value) emit("picked");
+  },
 });
-watch(query, () => (active.value = 0));
-function choose(id: string) {
-  emit("update:modelValue", id);
-  emit("picked");
-  open.value = false;
-  query.value = "";
-}
-const closeSoon = () => setTimeout(() => (open.value = false), 150);
-function onKey(e: KeyboardEvent) {
-  if (e.key === "ArrowDown") {
-    open.value = true;
-    active.value = Math.min(filtered.value.length - 1, active.value + 1);
-    e.preventDefault();
-  } else if (e.key === "ArrowUp") {
-    active.value = Math.max(0, active.value - 1);
-    e.preventDefault();
-  } else if (e.key === "Enter" && open.value) {
-    const o = filtered.value[active.value];
-    if (o) choose(o.id);
-    e.preventDefault();
-    e.stopPropagation();
-  } else if (e.key === "Escape") open.value = false;
-}
+
+// The list renders inside the form's root so it keeps the theme, without being cut off by the card.
+const host = ref<HTMLElement | null>(null);
+const root = shallowRef<HTMLElement | null>(null);
+onMounted(() => (root.value = host.value?.closest<HTMLElement>(".fw-root") ?? null));
 </script>
 
 <template>
-  <select
-    v-if="!field.searchable"
-    :id="inputId"
-    class="fw-input"
-    :value="value"
-    :disabled="disabled"
-    :aria-invalid="invalid"
-    @change="
-      emit('update:modelValue', ($event.target as HTMLSelectElement).value);
-      emit('picked');
-    "
-  >
-    <option value="">{{ field.placeholder || run.labels.choose }}</option>
-    <option v-for="o in field.options" :key="o.id" :value="o.id">{{ o.label }}</option>
-  </select>
-  <div v-else class="fw-combo">
-    <input
-      :id="inputId"
-      class="fw-input"
-      role="combobox"
-      :aria-expanded="open"
-      autocomplete="off"
-      :disabled="disabled"
-      :placeholder="current?.label ?? (field.placeholder || run.labels.choose)"
-      :value="open ? query : (current?.label ?? '')"
-      @focus="open = true"
-      @blur="closeSoon"
-      @input="
-        query = ($event.target as HTMLInputElement).value;
-        open = true;
-      "
-      @keydown="onKey"
-    />
-    <div v-if="open" class="fw-combo-list" role="listbox">
-      <button v-for="(o, i) in filtered.slice(0, 200)" :key="o.id" type="button" role="option" :aria-selected="o.id === value" :class="{ active: i === active }" @mousedown.prevent="choose(o.id)">
-        {{ o.label }}
-      </button>
-      <div v-if="!filtered.length" class="fw-combo-empty">No matches</div>
-    </div>
+  <div ref="host" class="fw-combo">
+    <ComboboxRoot v-model="model" :multiple="multi" :disabled="disabled" open-on-click :reset-search-term-on-select="!multi">
+      <ComboboxAnchor class="fw-input fw-combo-box" :data-invalid="invalid || undefined">
+        <template v-if="multi">
+          <span v-for="id in picks" :key="id" class="fw-tag">
+            {{ labelOf(id) }}
+            <button v-if="!disabled" type="button" :aria-label="`Remove ${labelOf(id)}`" @click.stop="model = picks.filter((x) => x !== id)"><UIcon name="i-lucide-x" /></button>
+          </span>
+        </template>
+        <ComboboxInput :id="inputId" class="fw-combo-input" :display-value="(v) => (multi ? '' : labelOf(v))" :placeholder="multi && picks.length ? '' : placeholder" :aria-invalid="invalid" :aria-describedby="describedBy" autocomplete="off" />
+        <button v-if="!multi && model && !field.required && !disabled" type="button" class="fw-combo-clear" aria-label="Clear" @click.stop="emit('update:modelValue', '')"><UIcon name="i-lucide-x" /></button>
+        <ComboboxTrigger class="fw-combo-trigger" aria-label="Show options"><UIcon name="i-lucide-chevron-down" /></ComboboxTrigger>
+      </ComboboxAnchor>
+      <ComboboxPortal v-if="root && !edit" :to="root">
+        <ComboboxContent class="fw-popup" position="popper" :side-offset="4" :collision-padding="8">
+          <ComboboxViewport class="fw-popup-list">
+            <ComboboxEmpty class="fw-popup-empty">No matches</ComboboxEmpty>
+            <ComboboxItem v-for="o in field.options" :key="o.id" :value="o.id" :text-value="o.label" class="fw-popup-item">
+              <span>{{ o.label }}</span>
+              <UIcon v-if="multi ? picks.includes(o.id) : model === o.id" name="i-lucide-check" />
+            </ComboboxItem>
+          </ComboboxViewport>
+        </ComboboxContent>
+      </ComboboxPortal>
+    </ComboboxRoot>
   </div>
 </template>

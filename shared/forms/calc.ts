@@ -212,8 +212,6 @@ const FNS: Record<string, Fn> = {
   },
 };
 
-export const FUNCTION_NAMES = Object.keys(FNS);
-
 function evaluate(n: Node, lookup: (name: string) => CalcValue, depth = 0): CalcValue {
   if (depth > 200) throw new Error("Formula too deep");
   switch (n.k) {

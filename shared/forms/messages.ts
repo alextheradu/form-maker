@@ -23,24 +23,24 @@ export const PLACEHOLDERS = [
 
 export const PRESETS: Record<MessageKind, { key: string; label: string; text: string }[]> = {
   received: [
-    { key: "thanks", label: "Thanks", text: "📬 Thanks, {name}! We got your response to *{form}*. We'll message you here once someone has looked at it." },
-    { key: "survey", label: "No follow-up", text: "📬 Thanks for filling in *{form}*, {name}!" },
-    { key: "brief", label: "Short", text: "📬 Got it: *{form}*." },
+    { key: "thanks", label: "Thanks", text: "Thanks, {name}! We got your response to *{form}*. We'll message you here once someone has looked at it." },
+    { key: "survey", label: "No follow-up", text: "Thanks for filling in *{form}*, {name}!" },
+    { key: "brief", label: "Short", text: "Got it: *{form}*." },
   ],
   accepted: [
-    { key: "warm", label: "Warm", text: "✅ Hey {name}! Your response to *{form}* was accepted by {reviewer}.{note}" },
-    { key: "welcome", label: "Welcome aboard", text: "🎉 Welcome in, {name}! {reviewer} accepted your application for *{form}*.{note}" },
-    { key: "brief", label: "Short", text: "✅ *{form}*: accepted.{note}" },
+    { key: "warm", label: "Warm", text: "Hey {name}! Your response to *{form}* was accepted by {reviewer}.{note}" },
+    { key: "welcome", label: "Welcome aboard", text: "Welcome in, {name}! {reviewer} accepted your application for *{form}*.{note}" },
+    { key: "brief", label: "Short", text: "*{form}*: accepted.{note}" },
   ],
   needs_info: [
-    { key: "friendly", label: "Friendly", text: "✏️ Hey {name}, *{form}* needs a little more from you. Open {link} to update your answers.{note}" },
-    { key: "specific", label: "Points at the note", text: "✏️ {reviewer} had a question about your answers to *{form}*:{note}\nUpdate them at {link} whenever you're ready." },
-    { key: "brief", label: "Short", text: "✏️ *{form}*: we need a bit more info. {link}{note}" },
+    { key: "friendly", label: "Friendly", text: "Hey {name}, *{form}* needs a little more from you. Open {link} to update your answers.{note}" },
+    { key: "specific", label: "Points at the note", text: "{reviewer} had a question about your answers to *{form}*:{note}\nUpdate them at {link} whenever you're ready." },
+    { key: "brief", label: "Short", text: "*{form}*: we need a bit more info. {link}{note}" },
   ],
   rejected: [
     { key: "kind", label: "Kind", text: "Hey {name}, thanks for filling in *{form}*. We can't accept it this time.{note}" },
     { key: "encouraging", label: "Encouraging", text: "Thanks for applying, {name}! It's a no for *{form}* this round, but please try again next time.{note}" },
-    { key: "brief", label: "Short", text: "❌ *{form}*: not accepted.{note}" },
+    { key: "brief", label: "Short", text: "*{form}*: not accepted.{note}" },
   ],
 };
 

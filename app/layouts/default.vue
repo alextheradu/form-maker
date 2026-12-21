@@ -1,139 +1,85 @@
 <script setup lang="ts">
+// The dashboard: folders and account on the left, the page on the right.
 const { me, load } = useMe();
 const { meta, load: loadMeta } = useMeta();
 await Promise.all([load().catch(() => null), loadMeta().catch(() => null)]);
 const route = useRoute();
-const appName = computed(() => meta.value?.appName ?? "Formwork");
-useHead({ titleTemplate: (t) => (t ? `${t} · ${appName.value}` : appName.value) });
+const { folders, refresh, createFolder, renameFolder, deleteFolder } = useForms();
+if (import.meta.client) onMounted(refresh);
+useHead({ titleTemplate: (t) => (t ? `${t} · ${meta.value?.appName ?? "Formwork"}` : (meta.value?.appName ?? "Formwork")) });
+
+const { ask, prompt } = useConfirm();
+const mobileOpen = ref(false);
+watch(() => route.fullPath, () => (mobileOpen.value = false));
+
+async function addFolder() {
+  const name = await prompt({ title: "New folder", confirm: "Create", input: { label: "Name", placeholder: "Summer events" } });
+  if (name) await navigateTo(`/dashboard?folder=${(await createFolder(name)).id}`);
+}
+const folderMenu = (f: { id: string; name: string }) => [
+  [
+    {
+      label: "Rename",
+      icon: "i-lucide-pencil",
+      onSelect: async () => {
+        const name = await prompt({ title: "Rename folder", confirm: "Rename", input: { label: "Name", value: f.name } });
+        if (name) renameFolder(f.id, name);
+      },
+    },
+    {
+      label: "Delete",
+      icon: "i-lucide-trash-2",
+      color: "error" as const,
+      onSelect: async () => {
+        if (!(await ask({ title: `Delete ${f.name}?`, body: "The forms in it aren't deleted. They move back to All forms.", confirm: "Delete", danger: true }))) return;
+        await deleteFolder(f.id);
+        if (route.query.folder === f.id) navigateTo("/dashboard");
+      },
+    },
+  ],
+];
+const account = computed(() => [[{ label: me.value?.user?.email ?? "", type: "label" as const }], [{ label: "Sign out", icon: "i-lucide-log-out", onSelect: () => logout() }]]);
+const main = [
+  { label: "All forms", icon: "i-lucide-files", to: "/dashboard", on: () => route.path === "/dashboard" && !route.query.folder && !route.query.show },
+  { label: "Shared with me", icon: "i-lucide-users", to: "/dashboard?show=shared", on: () => route.query.show === "shared" },
+  { label: "Archived", icon: "i-lucide-archive", to: "/dashboard?show=archived", on: () => route.query.show === "archived" },
+];
+const more = [
+  { label: "Themes", icon: "i-lucide-palette", to: "/themes", on: () => route.path === "/themes" },
+  { label: "My responses", icon: "i-lucide-inbox", to: "/me", on: () => route.path === "/me" },
+];
+const linkClass = (on: boolean) => ["flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm", on ? "bg-elevated font-medium text-highlighted" : "text-muted hover:bg-elevated/60 hover:text-default"];
 </script>
 
 <template>
-  <div class="app">
-    <header class="topbar">
-      <NuxtLink to="/dashboard" class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="18" rx="5" fill="var(--accent)" /><path d="M8 8.5h8M8 12h8M8 15.5h5" stroke="#fff" stroke-width="2" stroke-linecap="round" /></svg>
-        </span>
-        <span>{{ appName }}</span>
-      </NuxtLink>
-      <nav v-if="me?.user" class="topnav">
-        <NuxtLink to="/dashboard" :class="{ active: route.path === '/dashboard' }">Forms</NuxtLink>
-        <NuxtLink to="/themes">Themes</NuxtLink>
-        <NuxtLink to="/me">My responses</NuxtLink>
+  <div class="flex h-dvh bg-default">
+    <aside class="fixed inset-y-0 left-0 z-40 flex w-60 -translate-x-full flex-col border-r border-default bg-muted transition-transform md:static md:translate-x-0" :class="mobileOpen && 'translate-x-0! shadow-xl'">
+      <NuxtLink to="/dashboard" class="flex h-14 items-center px-4"><AppLogo /></NuxtLink>
+      <nav class="scroll-area flex-1 px-2.5 pb-4" aria-label="Main">
+        <NuxtLink v-for="l in main" :key="l.to" :to="l.to" :class="linkClass(l.on())"><UIcon :name="l.icon" class="size-4" />{{ l.label }}</NuxtLink>
+        <div class="mt-5 flex items-center justify-between pl-2.5 text-xs text-muted">Folders<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-plus" aria-label="New folder" @click="addFolder" /></div>
+        <div v-for="f in folders" :key="f.id" class="group relative">
+          <NuxtLink :to="`/dashboard?folder=${f.id}`" :class="linkClass(route.query.folder === f.id)"><UIcon name="i-lucide-folder" class="size-4 shrink-0" /><span class="truncate pr-6">{{ f.name }}</span></NuxtLink>
+          <UDropdownMenu :items="folderMenu(f)"><UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-ellipsis" :aria-label="`${f.name} options`" class="absolute right-1 top-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100" /></UDropdownMenu>
+        </div>
+        <div class="mt-5 grid">
+          <NuxtLink v-for="l in more" :key="l.to" :to="l.to" :class="linkClass(l.on())"><UIcon :name="l.icon" class="size-4" />{{ l.label }}</NuxtLink>
+        </div>
       </nav>
-      <div class="grow" />
-      <template v-if="me?.user">
-        <UiMenu align="right" label="Account">
-          <template #trigger="{ toggle }">
-            <button class="avatar-btn" @click.stop="toggle">
-              <span class="avatar">{{ (me.user.name ?? me.user.email ?? "?").slice(0, 1).toUpperCase() }}</span>
-              <span class="avatar-name">{{ me.user.name ?? me.user.email }}</span>
-            </button>
-          </template>
-          <div class="menu-head">
-            <strong>{{ me.user.name }}</strong>
-            <span class="muted small">{{ me.user.email }}</span>
-            <span v-if="me.isAdmin" class="badge tone-purple" style="margin-top: 4px; align-self: flex-start">Instance admin</span>
-          </div>
-          <hr />
-          <NuxtLink to="/me">My responses</NuxtLink>
-          <button @click="logout">Sign out</button>
-        </UiMenu>
-      </template>
-      <NuxtLink v-else :to="`/login?next=${encodeURIComponent(route.fullPath)}`" class="btn btn-sm">Sign in</NuxtLink>
-    </header>
-    <main><slot /></main>
+      <div class="border-t border-default p-2.5">
+        <UDropdownMenu :items="account" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'w-54' }">
+          <button type="button" class="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left hover:bg-elevated cursor-pointer">
+            <UAvatar size="sm" :alt="me?.user?.name ?? me?.user?.email ?? '?'" />
+            <span class="min-w-0 flex-1 truncate text-sm">{{ me?.user?.name ?? me?.user?.email }}</span>
+            <UIcon name="i-lucide-chevrons-up-down" class="size-4 text-dimmed" />
+          </button>
+        </UDropdownMenu>
+      </div>
+    </aside>
+    <button v-if="mobileOpen" type="button" class="fixed inset-0 z-30 bg-black/30 md:hidden" aria-label="Close menu" @click="mobileOpen = false" />
+    <main class="scroll-area min-w-0 flex-1">
+      <UButton class="m-3 md:hidden" color="neutral" variant="ghost" icon="i-lucide-menu" aria-label="Menu" @click="mobileOpen = true" />
+      <slot />
+    </main>
   </div>
 </template>
-
-<style>
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  height: var(--topbar);
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 0 20px;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: saturate(1.4) blur(10px);
-  border-bottom: 1px solid var(--border);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 750;
-  font-size: 15px;
-  text-decoration: none;
-  letter-spacing: -0.01em;
-}
-.brand-mark {
-  display: inline-flex;
-}
-.topnav {
-  display: flex;
-  gap: 2px;
-}
-.topnav a {
-  padding: 6px 10px;
-  border-radius: 7px;
-  text-decoration: none;
-  font-weight: 550;
-  color: var(--text-2);
-}
-.topnav a:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-.topnav a.router-link-active,
-.topnav a.active {
-  color: var(--text);
-  background: var(--surface-3);
-}
-.avatar-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 8px;
-}
-.avatar-btn:hover {
-  background: var(--surface-2);
-}
-.avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, var(--red), var(--orange));
-  color: #fff;
-  font-weight: 700;
-  font-size: 13px;
-}
-.avatar-name {
-  font-weight: 550;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.menu-head {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 10px;
-}
-@media (max-width: 720px) {
-  .avatar-name {
-    display: none;
-  }
-  .topnav a:not(.router-link-active) {
-    display: none;
-  }
-}
-</style>

@@ -1,0 +1,234 @@
+/* Controls drawn over the form on the editor's canvas. They use the app's colors, not the theme's. */
+.canvas :is(.fw-card, .fw-table-wrap) {
+  overflow: visible;
+}
+.canvas-block {
+  position: relative;
+  min-width: 0;
+  border-radius: 1px;
+  outline: 1px solid transparent;
+  outline-offset: 8px;
+  transition: outline-color 0.1s;
+}
+.canvas-block:hover {
+  outline-color: var(--ui-border-accented);
+}
+.canvas-block.is-selected {
+  outline: 2px solid var(--ui-primary);
+}
+.canvas-block.is-dragged {
+  opacity: 0.35;
+}
+/* Clicking a field selects it; only text and edit buttons inside respond themselves. */
+.canvas-block :is(.fw-input, .fw-scale, .fw-rating, .fw-slider, .fw-drop, .fw-signature, .fw-color-row, .fw-avail, .fw-choice-mark, .fw-switch, .fw-locate, .fw-matrix-cell, .fw-audio, a, iframe, video),
+.canvas-block .fw-table td {
+  pointer-events: none;
+}
+.canvas-block label,
+.canvas-block .fw-choice {
+  cursor: default;
+}
+.canvas-grip {
+  position: absolute;
+  left: -30px;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 16px;
+  color: var(--ui-text-dimmed);
+  cursor: grab;
+  opacity: 0;
+}
+.canvas-block:is(:hover, .is-selected) > .canvas-grip,
+.canvas-grip:focus-visible {
+  opacity: 1;
+}
+.canvas-grip:hover {
+  background: var(--ui-bg-accented);
+}
+.canvas-tools {
+  position: absolute;
+  z-index: 5;
+  top: -26px;
+  right: 0;
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  visibility: hidden;
+}
+.canvas-block.is-selected > .canvas-tools {
+  visibility: visible;
+}
+.canvas-flag {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 500 11px/1.4 var(--font-sans);
+  color: var(--ui-text-muted);
+}
+.canvas-block.is-selected > .canvas-flag {
+  display: none;
+}
+.canvas-empty,
+.canvas-hint {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 28px;
+  border: 1px dashed var(--fw-input-border);
+  border-radius: var(--fw-input-radius);
+  color: var(--fw-muted);
+  text-align: center;
+}
+.canvas-hint {
+  grid-column: 1 / -1;
+  padding: 48px 28px;
+}
+.canvas-empty .iconify {
+  font-size: 20px;
+}
+.canvas-empty small {
+  opacity: 0.7;
+}
+.canvas-drop {
+  position: absolute;
+  z-index: 10;
+  border-radius: 3px;
+  background: var(--ui-primary);
+  pointer-events: none;
+}
+.canvas-insert {
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 4;
+  height: 0;
+  margin-bottom: calc(var(--fw-gap) * -1);
+}
+.canvas-insert::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--fw-gap) / -2 - 1px) 0 auto;
+  height: 2px;
+  background: var(--ui-primary);
+  opacity: 0;
+}
+.canvas-insert:is(:hover, .open, :focus-within)::before {
+  opacity: 0.35;
+}
+.canvas-insert:is(:hover, .open, :focus-within) button {
+  opacity: 1;
+}
+.canvas-insert button {
+  position: absolute;
+  top: calc(var(--fw-gap) / -2 - 11px);
+  left: calc(50% - 11px);
+  opacity: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ui-primary);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.canvas-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 20px;
+  font: 500 14px/1.4 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--fw-muted);
+  cursor: pointer;
+}
+.canvas-add:hover {
+  color: var(--fw-text);
+}
+/* Shown over the gap above the fields, so an empty title takes no space. */
+.canvas-ghost {
+  height: 0;
+  margin: 0;
+  translate: 0 -1.7em;
+  opacity: 0;
+}
+.canvas-ghost:is(:hover, :focus-within) {
+  opacity: 1;
+}
+.canvas-ghost .fw-page-title {
+  font-size: 1em;
+}
+.canvas .fw-btn .inline-text {
+  min-width: 24px;
+  text-align: center;
+}
+.canvas .fw-nav .fw-btn-secondary {
+  cursor: default;
+}
+.canvas-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--fw-input-border);
+}
+.canvas-hidden button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--fw-input-border);
+  border-radius: 6px;
+  font: 500 12px/1.4 var(--font-sans);
+  color: var(--fw-muted);
+  cursor: pointer;
+}
+.canvas-hidden button.on {
+  border-color: var(--ui-primary);
+  outline: 1px solid var(--ui-primary);
+}
+.canvas-review > div {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--fw-text) 12%, transparent);
+}
+.canvas-review span {
+  height: 9px;
+  width: 30%;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fw-text) 10%, transparent);
+}
+.canvas-review span + span {
+  width: 60%;
+}
+.canvas-review p {
+  margin-top: 12px;
+  font-size: 0.875em;
+  color: var(--fw-muted);
+}
+
+/* Option rows on the canvas (rendered by the field inputs while editing). */
+.fw-choice-remove {
+  display: grid;
+  color: var(--fw-muted);
+  opacity: 0;
+  cursor: pointer;
+}
+.fw-choice:hover .fw-choice-remove {
+  opacity: 1;
+}

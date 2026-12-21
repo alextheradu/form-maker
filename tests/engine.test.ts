@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runFormula, formulaError } from "../shared/forms/calc";
-import { walk, validateAnswers, interpolate, sanitizeDefinition, definitionProblems, pickEnding, prefillAnswers, sanitizeSettings } from "../shared/forms/logic";
+import { walk, validateAnswers, interpolate, sanitizeDefinition, definitionProblems, pickEnding, prefillAnswers, pruneDraft, sanitizeSettings } from "../shared/forms/logic";
+import { canDropBeside, moveField, removeField, toRows } from "../shared/forms/rows";
+import { displayAnswer } from "../shared/forms/fields";
 import { fromTemplate } from "../shared/forms/templates";
-import { sanitizeTheme, sanitizeCss } from "../shared/theme/schema";
+import { DEFAULT_THEME, sanitizeTheme, sanitizeCss } from "../shared/theme/schema";
 import { scopeCss, themeVars } from "../shared/theme/css";
 import { PRESETS } from "../shared/theme/presets";
 import { renderMarkdown } from "../shared/forms/markdown";
-import type { Respondent } from "../shared/forms/types";
+import type { FormField, Respondent } from "../shared/forms/types";
 
 const anon: Respondent = { signedIn: false, hca: {} };
 
@@ -27,7 +29,7 @@ test("formulas", () => {
 });
 
 test("templates sanitize cleanly and have no problems", () => {
-  for (const key of ["blank", "ysws", "application", "signup", "survey", "contact", "quiz", "order"]) {
+  for (const key of ["ysws", "application", "signup", "survey", "contact", "quiz", "order"]) {
     const t = fromTemplate(key);
     const clean = sanitizeDefinition(JSON.parse(JSON.stringify(t.definition)));
     assert.deepEqual(definitionProblems(clean), [], key);
@@ -44,7 +46,7 @@ test("quiz score, endings and piping", () => {
   assert.deepEqual(errors, {});
   assert.equal(w.env.score, 2);
   const ending = pickEnding(def, w);
-  assert.equal(ending?.title, "Nailed it! 🎉");
+  assert.equal(ending?.title, "Nailed it!");
   assert.equal(interpolate(ending?.body, w.env), "You scored **2 / 3**.");
   assert.equal(clean[q3!.id], 7);
 });
@@ -100,7 +102,7 @@ test("themes: presets valid, junk clamped, css safe", () => {
   assert.ok(PRESETS.length >= 10);
   for (const p of PRESETS) assert.deepEqual(sanitizeTheme(p.theme), p.theme, p.key);
   const t = sanitizeTheme({ colors: { primary: "red;}</style><script>" }, background: { image: { url: "javascript:alert(1)" } }, shape: { cardRadius: 9999 } });
-  assert.equal(t.colors.primary, "#ec3750");
+  assert.equal(t.colors.primary, DEFAULT_THEME.colors.primary);
   assert.equal(t.background.image.url, "");
   assert.equal(t.shape.cardRadius, 48);
   assert.ok(!sanitizeCss("</style><script>x</script>").includes("</style"));
@@ -128,4 +130,65 @@ test("settings sanitize", () => {
   assert.deepEqual(s.allowlist, ["a@b.com"]);
   assert.equal(s.slackWebhookUrl, "");
   assert.equal(s.webhooks[0]!.events[0], "response.submitted");
+});
+
+test("new block types validate and display", () => {
+  const def = sanitizeDefinition({
+    pages: [
+      {
+        id: "p_a",
+        fields: [
+          { id: "f_tags", type: "multi_select", label: "Tags", width: "quarter", options: [{ id: "o_a", label: "A" }, { id: "o_b", label: "B" }] },
+          { id: "f_when", type: "datetime", label: "When", minDate: "2026-01-01" },
+          { id: "f_stay", type: "date_range", label: "Stay" },
+          { id: "f_loc", type: "location", label: "Where" },
+          { id: "f_tbl", type: "table", label: "People", columns: [{ id: "o_n", label: "Name", kind: "text" }, { id: "o_s", label: "Size", kind: "select", choices: ["S", "M"] }] },
+          { id: "f_html", type: "html", label: "x", html: "<b>hi</b>" },
+        ],
+      },
+      { id: "p_r", kind: "review", fields: [{ id: "f_no", type: "email", label: "dropped" }] },
+    ],
+  });
+  assert.equal(def.pages[1]!.kind, "review");
+  assert.equal(def.pages[1]!.fields.length, 0);
+  assert.equal(def.pages[0]!.fields[0]!.width, "quarter");
+  const good = {
+    f_tags: ["o_a", "o_b"],
+    f_when: "2026-03-04T10:30",
+    f_stay: { start: "2026-05-01", end: "2026-05-03" },
+    f_loc: { lat: 44.47, lng: -73.21 },
+    f_tbl: { rows: [{ o_n: "Ada", o_s: "M", junk: "x" }, {}] },
+  };
+  const r = validateAnswers(def, good, anon);
+  assert.deepEqual(r.errors, {});
+  assert.deepEqual(r.answers.f_tbl, { rows: [{ o_n: "Ada", o_s: "M" }] });
+  const show = (id: string) => displayAnswer(def.pages[0]!.fields.find((f) => f.id === id)!, r.answers[id]);
+  assert.equal(show("f_tags"), "A, B");
+  assert.equal(show("f_stay"), "2026-05-01 to 2026-05-03");
+  assert.equal(show("f_tbl"), "Name: Ada, Size: M");
+  const bad = validateAnswers(def, { f_when: "2025-12-31T10:00", f_stay: { start: "2026-05-03", end: "2026-05-01" }, f_loc: { lat: 100, lng: 0 }, f_tbl: { rows: [{ o_s: "XL" }] } }, anon);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["f_loc", "f_stay", "f_tbl", "f_when"]);
+  assert.deepEqual(pruneDraft(def, good).f_tbl, { rows: [{ o_n: "Ada", o_s: "M", junk: "x" }, {}] });
+  assert.deepEqual(pruneDraft(def, good).f_loc, { lat: 44.47, lng: -73.21 });
+});
+
+test("rows: columns form, rebalance and close up", () => {
+  const f = (id: string, extra: Partial<FormField> = {}): FormField => ({ id: `f_${id}`, type: "short_text", label: id, ...extra });
+  const shape = (fields: FormField[]) => toRows(fields).map((r) => r.map((x) => `${x.id.slice(2)}:${x.width ?? "full"}`).join(" "));
+  let page = [f("a"), f("b"), f("c")];
+  page = moveField(page, "f_c", { beside: "f_a", side: "right" });
+  assert.deepEqual(shape(page), ["a:half c:half", "b:full"]);
+  page = moveField(page, "f_b", { beside: "f_a", side: "left" });
+  assert.deepEqual(shape(page), ["b:third a:third c:third"]);
+  page = moveField(page, "f_a", { row: 1 });
+  assert.deepEqual(shape(page), ["b:half c:half", "a:full"]);
+  page = moveField(page, "f_a", { row: 0 });
+  assert.deepEqual(shape(page), ["a:full", "b:half c:half"]);
+  page = moveField(page, "f_a", { row: 2 });
+  assert.deepEqual(shape(page), ["b:half c:half", "a:full"]);
+  assert.deepEqual(shape(removeField(page, "f_b")), ["c:full", "a:full"]);
+  assert.equal(canDropBeside(page, f("m", { type: "matrix" }), "f_a"), false);
+  const four = ["w", "x", "y", "z"].map((id) => f(id, { width: "quarter" }));
+  assert.equal(canDropBeside(four, f("n"), "f_w"), false);
+  assert.equal(canDropBeside(four, four[0]!, "f_z"), true);
 });

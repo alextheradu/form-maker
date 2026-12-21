@@ -1,0 +1,30 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+@import "@fontsource-variable/inter";
+
+@theme static {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  --ui-radius: 0.25rem;
+  --ui-container: 72rem;
+  /* The default yellow and green are too light for text on them. */
+  --ui-success: var(--color-green-700);
+  --ui-warning: var(--color-amber-700);
+  --app-topbar: 3.25rem;
+}
+
+@layer base {
+  body {
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Columns of settings in side panels and pages. */
+@utility scroll-area {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border-accented) transparent;
+}

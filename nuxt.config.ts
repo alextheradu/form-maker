@@ -1,27 +1,34 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ["nuxt-auth-utils"],
+  modules: ["@nuxt/ui", "nuxt-auth-utils"],
   compatibilityDate: "2025-07-15",
   devtools: { enabled: false },
-  css: ["~/assets/css/base.css", "~/assets/css/form.css"],
+  css: ["~/assets/css/main.css", "~/assets/css/form.css", "~/assets/css/editor.css"],
 
-  typescript: {
-    strict: true,
+  // Inter is bundled, and icons come from installed Iconify packages: the app itself loads nothing
+  // from third parties.
+  ui: { fonts: false, colorMode: false },
+  icon: {
+    provider: "server",
+    fallbackToApi: false,
+    clientBundle: { scan: { globInclude: ["app/**/*.{vue,ts}", "shared/**/*.ts"] }, sizeLimitKb: 512 },
   },
+
+  typescript: { strict: true },
 
   app: {
     head: {
       htmlAttrs: { lang: "en" },
       meta: [
         { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-        { name: "theme-color", content: "#17171d" },
+        { name: "theme-color", content: "#ffffff" },
       ],
       link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
     },
   },
 
   routeRules: {
-    // Forms and embeds can be framed anywhere; the dashboard and builder only by this site.
+    // Forms and embeds can be framed anywhere; the dashboard and editor only by this site.
     "/**": { headers: { "content-security-policy": "frame-ancestors 'self'", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" } },
     "/embed/**": { headers: { "content-security-policy": "frame-ancestors *" } },
     "/f/**": { headers: { "content-security-policy": "frame-ancestors *" } },
@@ -38,5 +45,4 @@ export default defineNuxtConfig({
 
   // Server configuration is read from process.env at runtime (server/utils/env.ts), not baked in at build
   // time, so one image works with whatever variables Orchard (or anything else) passes in.
-  // nuxt-auth-utils seals sessions with a key derived from NUXT_APP_SECRET.
 });

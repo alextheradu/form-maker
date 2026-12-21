@@ -50,7 +50,6 @@ export function publicSettings(s: FormSettings) {
     opensAt: s.opensAt,
   };
 }
-export type PublicSettings = ReturnType<typeof publicSettings>;
 
 export type Gate =
   | { reason: "signin"; message: string; scopes: string[] }

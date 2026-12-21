@@ -1,5 +1,5 @@
 // Writes a whole form from a description, then creates it.
-import { newField, newId, opt, refFromLabel } from "../../../shared/forms/fields";
+import { newField, newId, opt, refFromLabel, takesOptions } from "../../../shared/forms/fields";
 import { DEFAULT_SETTINGS, FIELD_TYPES, HCA_KEYS, type FormDefinition, type FormField } from "../../../shared/forms/types";
 
 export default defineEventHandler(async (event) => {
@@ -30,8 +30,8 @@ export default defineEventHandler(async (event) => {
         if (f.required) field.required = true;
         if (f.placeholder) field.placeholder = f.placeholder;
         if (f.width && f.width !== "full") field.width = f.width;
-        if (f.options?.length && ["single_choice", "multi_choice", "dropdown", "ranking", "matrix", "consent"].includes(f.type)) field.options = f.options.slice(0, 50).map(opt);
-        if (f.type === "matrix" && f.columns?.length) field.columns = f.columns.slice(0, 12).map(opt);
+        if (f.options?.length && takesOptions(f.type)) field.options = f.options.slice(0, 50).map(opt);
+        if ((f.type === "matrix" || f.type === "table") && f.columns?.length) field.columns = f.columns.slice(0, 12).map(opt);
         if (typeof f.min === "number") field.min = f.min;
         if (typeof f.max === "number") field.max = f.max;
         if (f.hcaPrefill && f.hcaPrefill !== "none" && HCA_KEYS.some((k) => k.key === f.hcaPrefill)) field.prefill = { source: "hca", value: f.hcaPrefill };

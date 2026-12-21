@@ -25,7 +25,8 @@ export default defineEventHandler(async (event) => {
     "content-length": data.length,
     "content-disposition": `${inline && getQuery(event).download === undefined ? "inline" : "attachment"}; filename="${row.name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(row.name)}`,
     "x-content-type-options": "nosniff",
-    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    // Browsers' PDF viewers don't run in a sandboxed document.
+    "content-security-policy": row.mime === "application/pdf" ? "frame-ancestors *" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     "cache-control": row.kind === "asset" ? "public, max-age=31536000, immutable" : "private, max-age=3600",
     ...(row.kind === "asset" ? { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" } : {}),
   });

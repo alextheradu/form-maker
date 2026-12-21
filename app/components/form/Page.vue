@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Everything at /f/:slug (and /embed/:slug): sign-in and password gates, "you already sent this"
-// with edit / withdraw / send another, Hack Club scope prompts, preview notices and the form itself.
+// /f/:slug and /embed/:slug: sign-in and password gates, the status of a response that was already
+// sent, and the form itself.
 import type { Answers, Respondent } from "#shared/forms/types";
 import { displayAnswer, isInput } from "#shared/forms/fields";
 import { walk } from "#shared/forms/logic";
@@ -122,142 +122,94 @@ const sentAnswers = computed(() => {
   const w = walk(d.form.definition, d.sent.answers, d.respondent, url.value);
   return w.steps.flatMap((s) => s.fields).filter((f) => isInput(f.type) && f.type !== "hidden" && d.sent!.answers[f.id] !== undefined).map((f) => ({ id: f.id, label: f.label, value: displayAnswer(f, d.sent!.answers[f.id]) }));
 });
-const notice = computed(() => {
-  if (!data.value) return null;
-  if (data.value.preview) return "Preview of your latest edits. Responses sent from here aren't saved.";
-  if (editing.value) return "You're editing the response you already sent.";
-  return null;
-});
+const STATUS_TEXT: Record<string, string> = {
+  submitted: "We got your response and will look at it soon.",
+  in_review: "Someone is looking at your response now.",
+  needs_info: "We need a little more from you. Update your answers and send them again.",
+  accepted: "Your response was accepted.",
+  rejected: "Your response wasn't accepted this time.",
+  withdrawn: "You withdrew this response.",
+};
+const GATE_ICONS: Record<string, string> = { signin: "i-lucide-user-round", password: "i-lucide-lock", upcoming: "i-lucide-calendar-clock" };
 </script>
 
 <template>
-  <div v-if="error || !data" class="fw-missing">
+  <main v-if="error || !data" class="min-h-dvh grid place-items-center p-6 text-center">
     <div>
-      <h1>{{ error?.statusCode === 404 ? "This form doesn't exist" : "Couldn't load this form" }}</h1>
-      <p>{{ error?.statusCode === 404 ? "Check the link, or ask whoever sent it to you." : "Try reloading the page." }}</p>
+      <h1 class="text-xl font-semibold">{{ error?.statusCode === 404 ? "This form doesn't exist" : "Couldn't load this form" }}</h1>
+      <p class="mt-2 text-muted">{{ error?.statusCode === 404 ? "Check the link, or ask whoever sent it to you." : "Try reloading the page." }}</p>
     </div>
-  </div>
+  </main>
 
-  <!-- gates -->
   <FormTheme v-else-if="data.gate" :theme="data.form.theme" :title="data.form.title">
-    <div class="fw-gate">
-      <template v-if="data.gate.reason === 'signin'">
-        <div class="fw-gate-icon" aria-hidden="true">👋</div>
-        <h1 class="fw-title">{{ data.form.title }}</h1>
-        <p class="fw-description">{{ data.gate.message }}</p>
-        <button class="fw-btn fw-btn-primary fw-hca-btn" @click="signIn(data.gate.scopes ?? [])">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".2" /><path d="M7 5h3v5.2c.8-.9 2-1.4 3.3-1.4 2.6 0 4.2 1.8 4.2 4.7V19h-3v-5.1c0-1.5-.8-2.4-2.1-2.4-1.4 0-2.4 1-2.4 2.6V19H7z" fill="currentColor" /></svg>
-          Continue with Hack Club
-        </button>
-      </template>
-      <template v-else-if="data.gate.reason === 'password'">
-        <div class="fw-gate-icon" aria-hidden="true">🔒</div>
-        <h1 class="fw-title">{{ data.form.title }}</h1>
-        <p class="fw-description">{{ data.gate.message }}</p>
-        <form style="max-width: 320px; margin: 18px auto 0; display: grid; gap: 10px" @submit.prevent="unlock">
-          <input v-model="password" class="fw-input" type="password" placeholder="Password" aria-label="Password" autofocus />
-          <p v-if="pwError" class="fw-error" style="justify-content: center">{{ pwError }}</p>
-          <button class="fw-btn fw-btn-primary" :disabled="unlocking || !password">Unlock</button>
-        </form>
-      </template>
-      <template v-else>
-        <div class="fw-gate-icon" aria-hidden="true">{{ ["closed", "full", "archived"].includes(data.gate.reason) ? "🌙" : data.gate.reason === "upcoming" ? "⏳" : "🚫" }}</div>
-        <h1 class="fw-title">{{ data.form.title }}</h1>
-        <div class="fw-description fw-md" v-html="renderMarkdown(data.gate.message)" />
-        <p v-if="data.user" class="fw-description" style="font-size: 0.85em; margin-top: 18px">Signed in as {{ data.user.name ?? data.user.email }}</p>
-      </template>
-    </div>
-  </FormTheme>
-
-  <!-- already sent -->
-  <FormTheme v-else-if="showStatus && data.sent" :theme="data.form.theme" :title="data.form.title">
-    <header class="fw-header">
+    <section class="fw-gate">
+      <UIcon class="fw-gate-icon" :name="GATE_ICONS[data.gate.reason] ?? 'i-lucide-circle-slash'" />
       <h1 class="fw-title">{{ data.form.title }}</h1>
-    </header>
-    <div class="fw-status-card">
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
-        <span class="fw-status-pill" :data-status="data.sent.status">{{ data.sent.statusLabel }}</span>
-        <ClientOnly><span v-if="data.sent.submittedAt" class="fw-description" style="margin: 0; font-size: 0.88em">Sent {{ new Date(data.sent.submittedAt).toLocaleString() }}</span></ClientOnly>
-      </div>
-      <p style="margin: 10px 0 0">
-        <template v-if="!data.form.settings.reviewable">{{ data.form.settings.confirmation }}</template>
-        <template v-else-if="data.sent.status === 'submitted'">We got it. Someone will look at it soon.</template>
-        <template v-else-if="data.sent.status === 'in_review'">Someone is looking at it now.</template>
-        <template v-else-if="data.sent.status === 'needs_info'">We need a little more from you. Update your answers and send it back.</template>
-        <template v-else-if="data.sent.status === 'accepted'">You're in! 🎉</template>
-        <template v-else-if="data.sent.status === 'rejected'">It wasn't accepted this time.</template>
-        <template v-else-if="data.sent.status === 'withdrawn'">You withdrew this response.</template>
-      </p>
-      <blockquote v-if="data.sent.decisionNote" class="fw-note">{{ data.sent.decisionNote }}</blockquote>
-      <div class="fw-ending-actions" style="margin-top: 16px">
-        <NuxtLink v-if="data.sent.canEdit" class="fw-btn" :class="data.sent.status === 'needs_info' ? 'fw-btn-primary' : 'fw-btn-secondary'" :to="{ query: { ...route.query, edit: '1' } }">
-          {{ data.sent.status === "needs_info" ? "Update your answers" : "Edit your answers" }}
-        </NuxtLink>
-        <NuxtLink v-if="data.sent.canSendAnother" class="fw-btn fw-btn-secondary" :to="{ query: { ...route.query, new: '1' } }">Send another</NuxtLink>
-        <button v-if="data.sent.canWithdraw" class="fw-btn fw-btn-secondary" :disabled="withdrawing" @click="withdraw">Withdraw</button>
-      </div>
-    </div>
-    <dl v-if="sentAnswers.length" class="fw-answers">
-      <div v-for="a in sentAnswers" :key="a.id">
-        <dt>{{ a.label }}</dt>
-        <dd>{{ a.value }}</dd>
-      </div>
-    </dl>
+      <div class="fw-description fw-md" v-html="renderMarkdown(data.gate.message)" />
+      <button v-if="data.gate.reason === 'signin'" type="button" class="fw-btn fw-btn-primary" @click="signIn(data.gate.scopes ?? [])">Continue with Hack Club</button>
+      <form v-else-if="data.gate.reason === 'password'" class="fw-gate-form" @submit.prevent="unlock">
+        <input v-model="password" class="fw-input" type="password" placeholder="Password" aria-label="Password" autocomplete="off" autofocus />
+        <button class="fw-btn fw-btn-primary" :disabled="unlocking || !password">Continue</button>
+        <p v-if="pwError" class="fw-error" role="alert">{{ pwError }}</p>
+      </form>
+      <p v-else-if="data.user" class="fw-help">Signed in as {{ data.user.name ?? data.user.email }}</p>
+    </section>
   </FormTheme>
 
-  <!-- the form -->
-  <FormRun
-    v-else
-    :key="runKey"
-    :form="data.form"
-    :respondent="data.respondent"
-    :mode="data.preview ? 'preview' : 'live'"
-    :initial-answers="initialAnswers"
-    :locked-ids="data.lockedPrefill"
-    :editing="editing"
-    :url="url"
-    :embedded="embedded"
-    :turnstile-site-key="data.turnstileSiteKey"
-    :turnstile-script-url="data.turnstileScriptUrl"
-    :badge="embedded ? null : data.appName"
-    :notice="notice"
-    @submitted="onSubmitted"
-  >
-    <template #banner>
-      <div v-if="data.missingScopes.length" class="fw-banner">
-        <span style="flex: 1">Fill in your {{ data.scopeLabels.join(", ").toLowerCase() }} from your Hack Club account?</span>
-        <button class="fw-btn fw-btn-secondary" @click="signIn(data.missingScopes)">Share from Hack Club</button>
+  <FormTheme v-else-if="showStatus && data.sent" :theme="data.form.theme" :title="data.form.title">
+    <header class="fw-header"><h1 class="fw-title">{{ data.form.title }}</h1></header>
+    <section class="fw-status">
+      <p class="fw-status-line">
+        <span class="fw-status-pill" :data-status="data.sent.status">{{ data.sent.statusLabel }}</span>
+        <ClientOnly><span v-if="data.sent.submittedAt" class="fw-help">{{ fmtDateTime(data.sent.submittedAt) }}</span></ClientOnly>
+      </p>
+      <p>{{ data.form.settings.reviewable ? STATUS_TEXT[data.sent.status] : data.form.settings.confirmation }}</p>
+      <blockquote v-if="data.sent.decisionNote" class="fw-note">{{ data.sent.decisionNote }}</blockquote>
+      <div class="fw-ending-actions">
+        <NuxtLink v-if="data.sent.canEdit" class="fw-btn" :class="data.sent.status === 'needs_info' ? 'fw-btn-primary' : 'fw-btn-secondary'" :to="{ query: { ...route.query, edit: '1' } }">Edit your answers</NuxtLink>
+        <NuxtLink v-if="data.sent.canSendAnother" class="fw-btn fw-btn-secondary" :to="{ query: { ...route.query, new: '1' } }">Send another response</NuxtLink>
+        <button v-if="data.sent.canWithdraw" type="button" class="fw-btn fw-btn-secondary" :disabled="withdrawing" @click="withdraw">Withdraw</button>
       </div>
-      <div v-else-if="data.user && data.form.settings.access === 'signed_in' && !embedded" class="fw-banner" style="justify-content: space-between">
-        <span>Signed in as <b>{{ data.user.name ?? data.user.email }}</b></span>
-      </div>
-    </template>
-    <template #ending-actions>
-      <NuxtLink v-if="lastSent?.canEdit" class="fw-btn fw-btn-secondary" :to="{ query: { ...route.query, edit: '1' } }" @click="justSent = false">Edit your response</NuxtLink>
-      <a v-if="lastSent?.canSendAnother && !data.preview" class="fw-btn fw-btn-secondary" :href="`${route.path}?new=1`">Send another</a>
-      <a v-if="data.preview" class="fw-btn fw-btn-secondary" :href="route.fullPath">Start over</a>
-    </template>
-  </FormRun>
-</template>
+    </section>
+    <div v-if="sentAnswers.length" class="fw-review">
+      <dl>
+        <div v-for="a in sentAnswers" :key="a.id">
+          <dt>{{ a.label }}</dt>
+          <dd>{{ a.value }}</dd>
+        </div>
+      </dl>
+    </div>
+  </FormTheme>
 
-<style>
-.fw-missing {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  text-align: center;
-  padding: 24px;
-  font-family: system-ui, sans-serif;
-}
-.fw-missing h1 {
-  font-size: 22px;
-  margin-bottom: 8px;
-}
-.fw-missing p {
-  color: #6b7280;
-}
-html.fw-html,
-html.fw-html body {
-  background: transparent;
-}
-</style>
+  <template v-else>
+    <div v-if="data.preview" class="fw-preview-bar">Preview. Responses sent from here aren't saved.</div>
+    <FormRun
+      :key="runKey"
+      :form="data.form"
+      :respondent="data.respondent"
+      :preview="data.preview"
+      :initial-answers="initialAnswers"
+      :locked-ids="data.lockedPrefill"
+      :editing="editing"
+      :url="url"
+      :embedded="embedded"
+      :turnstile-site-key="data.turnstileSiteKey"
+      :turnstile-script-url="data.turnstileScriptUrl"
+      :badge="embedded ? null : data.appName"
+      @submitted="onSubmitted"
+    >
+      <template #banner>
+        <div v-if="data.missingScopes.length" class="fw-callout tone-info fw-account">
+          <span class="fw-callout-body">Fill in your {{ data.scopeLabels.join(", ").toLowerCase() }} from your Hack Club account</span>
+          <button type="button" class="fw-link-btn" @click="signIn(data.missingScopes)">Allow</button>
+        </div>
+        <p v-else-if="data.user && data.form.settings.access === 'signed_in' && !embedded" class="fw-help fw-account">Signed in as {{ data.user.name ?? data.user.email }}</p>
+      </template>
+      <template #ending-actions>
+        <NuxtLink v-if="lastSent?.canEdit" class="fw-btn fw-btn-secondary" :to="{ query: { ...route.query, edit: '1' } }" @click="justSent = false">Edit your response</NuxtLink>
+        <a v-if="lastSent?.canSendAnother && !data.preview" class="fw-btn fw-btn-secondary" :href="`${route.path}?new=1`">Send another response</a>
+        <a v-if="data.preview" class="fw-btn fw-btn-secondary" :href="route.fullPath">Start over</a>
+      </template>
+    </FormRun>
+  </template>
+</template>

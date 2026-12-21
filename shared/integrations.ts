@@ -1,0 +1,58 @@
+// Integrations a form can send responses to. Shared between the Integrate tab and the server.
+
+export const INTEGRATION_TYPES = ["airtable", "discord"] as const;
+export type IntegrationType = (typeof INTEGRATION_TYPES)[number];
+
+/** What an Airtable column is filled with: a question's id, or something about the response itself. */
+export const RESPONSE_COLUMNS = [
+  { key: "meta:submitted_at", label: "Submitted at" },
+  { key: "meta:response_id", label: "Response ID" },
+  { key: "meta:name", label: "Respondent name" },
+  { key: "meta:email", label: "Respondent email" },
+  { key: "meta:slack_id", label: "Respondent Slack ID" },
+  { key: "meta:score", label: "Quiz score" },
+  { key: "meta:link", label: "Link to the response" },
+] as const;
+
+export type AirtableConfig = {
+  baseId: string;
+  baseName: string;
+  tableId: string;
+  tableName: string;
+  /** Airtable field id or name -> what goes in it (a question id or a RESPONSE_COLUMNS key). */
+  mapping: { column: string; source: string }[];
+};
+export type DiscordConfig = { mention: string; includeAnswers: boolean };
+export type IntegrationConfig = AirtableConfig | DiscordConfig;
+
+export type IntegrationView = {
+  id: string;
+  type: IntegrationType;
+  config: IntegrationConfig;
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastError: string | null;
+};
+
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export function cleanAirtableConfig(raw: unknown): AirtableConfig | null {
+  const r = (raw ?? {}) as Partial<AirtableConfig>;
+  const baseId = str(r.baseId, 40);
+  const tableId = str(r.tableId, 40);
+  if (!/^app[A-Za-z0-9]{8,24}$/.test(baseId) || !/^tbl[A-Za-z0-9]{8,24}$/.test(tableId)) return null;
+  const mapping = (Array.isArray(r.mapping) ? r.mapping : []).slice(0, 200).flatMap((m) => {
+    const column = str(m?.column, 200);
+    const source = str(m?.source, 60);
+    return column && /^(f_[a-z0-9]{1,24}|meta:[a-z_]{1,30})$/.test(source) ? [{ column, source }] : [];
+  });
+  return { baseId, tableId, baseName: str(r.baseName, 200), tableName: str(r.tableName, 200), mapping };
+}
+
+export function cleanDiscordConfig(raw: unknown): DiscordConfig {
+  const r = (raw ?? {}) as Partial<DiscordConfig>;
+  const mention = str(r.mention, 60);
+  return { mention: /^(<@&?\d{5,25}>|@here|@everyone)$/.test(mention) ? mention : "", includeAnswers: r.includeAnswers !== false };
+}
+
+export const DISCORD_WEBHOOK = /^https:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+$/;

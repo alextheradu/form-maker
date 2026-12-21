@@ -4,14 +4,14 @@ import { newField, newId, opt } from "./fields";
 import { DEFAULT_SETTINGS, type FieldType, type FormDefinition, type FormField, type FormSettings } from "./types";
 
 export const TEMPLATES = [
-  { key: "blank", label: "Blank", hint: "Start from nothing" },
-  { key: "ysws", label: "YSWS project submission", hint: "Repo, demo, screenshots, Hack Club identity" },
-  { key: "application", label: "Application", hint: "Reviewed, with scored questions" },
-  { key: "signup", label: "Event sign-up", hint: "Names, time zones, availability" },
-  { key: "survey", label: "Feedback survey", hint: "Ratings and NPS, no decisions" },
-  { key: "contact", label: "Contact form", hint: "Name, email, message" },
-  { key: "quiz", label: "Quiz", hint: "Scored answers, result page" },
-  { key: "order", label: "Order form", hint: "Quantities and a calculated total" },
+  { key: "blank", label: "Blank", description: "Start from nothing" },
+  { key: "ysws", label: "YSWS project submission", description: "Repo, demo, screenshots, Hack Club identity" },
+  { key: "application", label: "Application", description: "Reviewed, with scored questions" },
+  { key: "signup", label: "Event sign-up", description: "Names, time zones, availability" },
+  { key: "survey", label: "Feedback survey", description: "Ratings and NPS, no decisions" },
+  { key: "contact", label: "Contact form", description: "Name, email, message" },
+  { key: "quiz", label: "Quiz", description: "Scored answers, result page" },
+  { key: "order", label: "Order form", description: "Quantities and a calculated total" },
 ] as const;
 export type TemplateKey = (typeof TEMPLATES)[number]["key"];
 
@@ -54,7 +54,7 @@ function build(key: string): Seed {
               f("number", { label: "Hours spent", ref: "hours", min: 0, max: 1000, suffix: "hours" }),
             ]),
           ],
-          endings: [{ id: newId("e_"), title: "Shipped! 🚢", body: "Thanks, {{name}}! We'll look at **{{project}}** soon and message you on Slack." }],
+          endings: [{ id: newId("e_"), title: "Shipped!", body: "Thanks, {{name}}! We'll look at **{{project}}** soon and message you on Slack." }],
         },
       };
     }
@@ -114,7 +114,7 @@ function build(key: string): Seed {
               f("rating", { label: "How would you rate the experience overall?", ref: "rating", max: 5, icon: "star" }),
               { ...why },
               { ...fix, showIf: { match: "all", conditions: [{ source: nps.id, op: "lte", value: "6" }] } },
-              f("multi_choice", { label: "What did you enjoy?", ref: "enjoyed", options: [opt("The people"), opt("Building things"), opt("The prizes"), opt("Learning")], allowOther: true, choiceStyle: "pills" }),
+              f("multi_choice", { label: "What did you enjoy?", ref: "enjoyed", options: [opt("The people"), opt("Building things"), opt("The prizes"), opt("Learning")], allowOther: true }),
             ]),
           ],
         },
@@ -153,7 +153,7 @@ function build(key: string): Seed {
         definition: {
           pages: [page(undefined, [q1, q2, q3])],
           endings: [
-            { id: pass, title: "Nailed it! 🎉", body: "You scored **{{score}} / 3**.", showScore: true, showIf: { match: "all", conditions: [{ source: "score", op: "gte", value: "2" }] } },
+            { id: pass, title: "Nailed it!", body: "You scored **{{score}} / 3**.", showScore: true, showIf: { match: "all", conditions: [{ source: "score", op: "gte", value: "2" }] } },
             { id: fail, title: "Good try!", body: "You scored **{{score}} / 3**. Have another go?", showScore: true },
           ],
         },
@@ -187,7 +187,7 @@ function build(key: string): Seed {
         title: "Untitled form",
         description: "",
         settings: {},
-        definition: { pages: [page(undefined, [f("short_text", { label: "What's your name?", ref: "name" })])] },
+        definition: { pages: [page(undefined, [])], endings: [{ id: newId("e_"), title: "Thank you!", body: "Your response has been recorded." }] },
       };
   }
 }

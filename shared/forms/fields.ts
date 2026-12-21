@@ -2,20 +2,27 @@
 // Pure, so the browser and the server validate with exactly the same code.
 
 import { describeAvailability, fmtOffset, isTimeZone, offsetMinutes, SLOTS } from "./time";
-import { OTHER_PREFIX, type AddressValue, type AnswerValue, type FieldType, type FileRef, type FormField, type MatrixValue } from "./types";
+import {
+  OTHER_PREFIX,
+  type AddressValue,
+  type AnswerValue,
+  type DateRangeValue,
+  type FieldType,
+  type FileRef,
+  type FormField,
+  type LocationValue,
+  type MatrixValue,
+  type TableValue,
+} from "./types";
 
 export type FieldCtx = {
   /** Server only: the uploads this person may attach, by id. The browser skips the check. */
   files?: Map<string, FileRef>;
 };
 
-export type FieldGroup = "Text" | "Choice" | "Values" | "Rich" | "Layout";
-
 type Spec = {
   label: string;
-  hint: string;
-  group: FieldGroup;
-  /** Short icon text for the add menu. */
+  /** Lucide icon name. */
   icon: string;
   defaults: () => Partial<FormField>;
   /** Normalized value, or an error message. A `null` value means "no answer". */
@@ -67,6 +74,21 @@ function choiceValue(raw: unknown, f: FormField) {
   return err("Pick one of the options");
 }
 
+function multiChoiceValue(raw: unknown, f: FormField) {
+  if (blank(raw)) return ok(null);
+  if (!Array.isArray(raw)) return err("Pick from the list");
+  const picks: string[] = [];
+  for (const item of raw) {
+    const r = choiceValue(item, f);
+    if ("error" in r) return r;
+    if (typeof r.value === "string" && !picks.includes(r.value)) picks.push(r.value);
+  }
+  if (!picks.length) return ok(null);
+  if (f.min && picks.length < f.min) return err(`Pick at least ${f.min}`);
+  if (f.max && picks.length > f.max) return err(`Pick at most ${f.max}`);
+  return ok(picks);
+}
+
 export const isHttpUrl = (s: string) => {
   try {
     const u = new URL(s);
@@ -105,30 +127,46 @@ export function sliderRange(f: FormField): { min: number; max: number; step: num
   return { min, max, step };
 }
 
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+
+function dayOutOfRange(day: string, f: FormField) {
+  if (f.minDate && day < f.minDate) return `Pick ${f.minDate} or later`;
+  if (f.maxDate && day > f.maxDate) return `Pick ${f.maxDate} or earlier`;
+  return null;
+}
+
+/** Drawings and recordings: exactly one upload, stored like a file field with one file. */
+function singleUpload(message: string) {
+  return (raw: unknown, _f: FormField, ctx: FieldCtx) => {
+    if (blank(raw)) return ok(null);
+    const id = Array.isArray(raw) ? raw[0] : raw;
+    if (id === undefined) return ok(null);
+    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return err(message);
+    if (ctx.files && !ctx.files.has(id)) return err(message);
+    return ok([id]);
+  };
+}
+
+export const TABLE_ROWS_MAX = 50;
+
 const opts = (...labels: string[]) => labels.map(opt);
 
 export const FIELDS: Record<FieldType, Spec> = {
   short_text: {
     label: "Short answer",
-    hint: "One line",
-    group: "Text",
-    icon: "Aa",
+    icon: "i-lucide-minus",
     defaults: () => ({ label: "Untitled question" }),
     validate: text("short_text"),
   },
   long_text: {
-    label: "Paragraph",
-    hint: "Longer, multi-line",
-    group: "Text",
-    icon: "¶",
+    label: "Long answer",
+    icon: "i-lucide-text",
     defaults: () => ({ label: "Untitled question" }),
     validate: text("long_text"),
   },
   email: {
     label: "Email",
-    hint: "Checked format",
-    group: "Text",
-    icon: "@",
+    icon: "i-lucide-mail",
     defaults: () => ({ label: "Email", placeholder: "you@example.com" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
@@ -140,9 +178,7 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   phone: {
     label: "Phone",
-    hint: "With country code",
-    group: "Text",
-    icon: "☏",
+    icon: "i-lucide-phone",
     defaults: () => ({ label: "Phone number", placeholder: "+1 555 123 4567" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
@@ -154,10 +190,8 @@ export const FIELDS: Record<FieldType, Spec> = {
     },
   },
   url: {
-    label: "Link",
-    hint: "Any web address",
-    group: "Text",
-    icon: "🔗",
+    label: "URL",
+    icon: "i-lucide-link",
     defaults: () => ({ label: "Link", placeholder: "https://" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
@@ -171,9 +205,7 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   number: {
     label: "Number",
-    hint: "Optional range, units",
-    group: "Values",
-    icon: "#",
+    icon: "i-lucide-hash",
     defaults: () => ({ label: "Untitled question" }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
@@ -187,46 +219,31 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   single_choice: {
     label: "Multiple choice",
-    hint: "Pick one",
-    group: "Choice",
-    icon: "◉",
+    icon: "i-lucide-circle-dot",
     defaults: () => ({ label: "Untitled question", options: opts("Option 1", "Option 2") }),
     validate: (raw, f) => (blank(raw) ? ok(null) : choiceValue(raw, f)),
   },
   multi_choice: {
     label: "Checkboxes",
-    hint: "Pick any",
-    group: "Choice",
-    icon: "☑",
+    icon: "i-lucide-square-check",
     defaults: () => ({ label: "Untitled question", options: opts("Option 1", "Option 2") }),
-    validate: (raw, f) => {
-      if (blank(raw)) return ok(null);
-      if (!Array.isArray(raw)) return err("Pick from the list");
-      const picks: string[] = [];
-      for (const item of raw) {
-        const r = choiceValue(item, f);
-        if ("error" in r) return r;
-        if (typeof r.value === "string" && !picks.includes(r.value)) picks.push(r.value);
-      }
-      if (!picks.length) return ok(null);
-      if (f.min && picks.length < f.min) return err(`Pick at least ${f.min}`);
-      if (f.max && picks.length > f.max) return err(`Pick at most ${f.max}`);
-      return ok(picks);
-    },
+    validate: multiChoiceValue,
   },
   dropdown: {
     label: "Dropdown",
-    hint: "Pick one, long lists",
-    group: "Choice",
-    icon: "▾",
+    icon: "i-lucide-square-chevron-down",
     defaults: () => ({ label: "Untitled question", options: opts("Option 1", "Option 2", "Option 3") }),
     validate: (raw, f) => (blank(raw) ? ok(null) : choiceValue(raw, f)),
   },
+  multi_select: {
+    label: "Multiselect",
+    icon: "i-lucide-tags",
+    defaults: () => ({ label: "Untitled question", options: opts("Option 1", "Option 2", "Option 3") }),
+    validate: multiChoiceValue,
+  },
   yes_no: {
-    label: "Yes / No",
-    hint: "Two buttons",
-    group: "Choice",
-    icon: "⇄",
+    label: "Yes / no",
+    icon: "i-lucide-toggle-left",
     defaults: () => ({ label: "Untitled question" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
@@ -237,10 +254,8 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   ranking: {
     label: "Ranking",
-    hint: "Drag into order",
-    group: "Choice",
-    icon: "≡",
-    defaults: () => ({ label: "Put these in order", options: opts("First thing", "Second thing", "Third thing") }),
+    icon: "i-lucide-list-ordered",
+    defaults: () => ({ label: "Untitled question", options: opts("Option 1", "Option 2", "Option 3") }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
       if (!Array.isArray(raw)) return err("Put the options in order");
@@ -251,11 +266,9 @@ export const FIELDS: Record<FieldType, Spec> = {
     },
   },
   matrix: {
-    label: "Matrix",
-    hint: "Rows × columns grid",
-    group: "Choice",
-    icon: "⊞",
-    defaults: () => ({ label: "Rate each of these", options: opts("Row 1", "Row 2"), columns: opts("Bad", "Okay", "Good") }),
+    label: "Choice matrix",
+    icon: "i-lucide-grid-3x3",
+    defaults: () => ({ label: "Untitled question", options: opts("Row 1", "Row 2", "Row 3"), columns: opts("Column 1", "Column 2", "Column 3") }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
       if (typeof raw !== "object" || Array.isArray(raw)) return err("Pick an answer in each row");
@@ -275,11 +288,9 @@ export const FIELDS: Record<FieldType, Spec> = {
     },
   },
   consent: {
-    label: "Agreement",
-    hint: "Boxes to tick",
-    group: "Choice",
-    icon: "✓",
-    defaults: () => ({ label: "Agreements", options: opts("I confirm everything above is true"), required: true }),
+    label: "Checkbox",
+    icon: "i-lucide-check-check",
+    defaults: () => ({ label: "I agree" }),
     // With options: one checkbox per statement, stored as the ticked ids; required means all of them.
     // Without: a single checkbox labelled by the question itself, stored as true.
     validate: (raw, f) => {
@@ -295,9 +306,7 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   scale: {
     label: "Opinion scale",
-    hint: "1 to 5, 0 to 10 (NPS)…",
-    group: "Values",
-    icon: "⋯",
+    icon: "i-lucide-gauge",
     defaults: () => ({ label: "Untitled question", min: 1, max: 5, minLabel: "Not at all", maxLabel: "Very" }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
@@ -308,11 +317,9 @@ export const FIELDS: Record<FieldType, Spec> = {
     },
   },
   rating: {
-    label: "Rating",
-    hint: "Stars, hearts…",
-    group: "Values",
-    icon: "★",
-    defaults: () => ({ label: "How would you rate it?", max: 5, icon: "star" }),
+    label: "Star rating",
+    icon: "i-lucide-star",
+    defaults: () => ({ label: "Untitled question", max: 5, icon: "star" }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
       const n = toNumber(raw);
@@ -323,9 +330,7 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   slider: {
     label: "Slider",
-    hint: "Drag to a value",
-    group: "Values",
-    icon: "⊸",
+    icon: "i-lucide-sliders-horizontal",
     defaults: () => ({ label: "Untitled question", min: 0, max: 100, step: 1 }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
@@ -336,25 +341,19 @@ export const FIELDS: Record<FieldType, Spec> = {
     },
   },
   date: {
-    label: "Date",
-    hint: "Calendar date",
-    group: "Values",
-    icon: "📅",
+    label: "Date picker",
+    icon: "i-lucide-calendar",
     defaults: () => ({ label: "Date" }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
-      if (typeof raw !== "string") return err("Pick a date");
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) return err("Pick a valid date");
-      if (f.minDate && raw < f.minDate) return err(`Pick ${f.minDate} or later`);
-      if (f.maxDate && raw > f.maxDate) return err(`Pick ${f.maxDate} or earlier`);
-      return ok(raw);
+      if (!isDay(raw)) return err("Pick a valid date");
+      const out = dayOutOfRange(raw, f);
+      return out ? err(out) : ok(raw);
     },
   },
   time: {
     label: "Time",
-    hint: "Hours and minutes",
-    group: "Values",
-    icon: "⏱",
+    icon: "i-lucide-clock",
     defaults: () => ({ label: "Time" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
@@ -362,12 +361,35 @@ export const FIELDS: Record<FieldType, Spec> = {
       return ok(raw);
     },
   },
+  datetime: {
+    label: "Date and time",
+    icon: "i-lucide-calendar-clock",
+    defaults: () => ({ label: "Date and time" }),
+    validate: (raw, f) => {
+      if (blank(raw)) return ok(null);
+      if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(raw) || !isDay(raw.slice(0, 10))) return err("Pick a date and a time");
+      const out = dayOutOfRange(raw.slice(0, 10), f);
+      return out ? err(out) : ok(raw);
+    },
+  },
+  date_range: {
+    label: "Date range",
+    icon: "i-lucide-calendar-days",
+    defaults: () => ({ label: "Date range" }),
+    validate: (raw, f) => {
+      if (blank(raw)) return ok(null);
+      const { start = "", end = "" } = (typeof raw === "object" ? raw : {}) as Partial<DateRangeValue>;
+      if (!start && !end) return ok(null);
+      if (!isDay(start) || !isDay(end)) return err("Pick a start and an end date");
+      if (end < start) return err("The end date is before the start date");
+      const out = dayOutOfRange(start, f) ?? dayOutOfRange(end, f);
+      return out ? err(out) : ok({ start, end });
+    },
+  },
   color: {
-    label: "Color",
-    hint: "Color picker",
-    group: "Values",
-    icon: "🎨",
-    defaults: () => ({ label: "Pick a color" }),
+    label: "Color picker",
+    icon: "i-lucide-palette",
+    defaults: () => ({ label: "Color" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
       if (typeof raw !== "string" || !HEX.test(raw.trim())) return err("Pick a color");
@@ -375,11 +397,9 @@ export const FIELDS: Record<FieldType, Spec> = {
     },
   },
   file: {
-    label: "File upload",
-    hint: "Images, PDFs, anything",
-    group: "Rich",
-    icon: "⇪",
-    defaults: () => ({ label: "Upload a file", max: 1, maxSizeMb: 10, accept: "" }),
+    label: "File uploader",
+    icon: "i-lucide-upload",
+    defaults: () => ({ label: "File upload", max: 1, maxSizeMb: 10, accept: "" }),
     validate: (raw, f, ctx) => {
       if (blank(raw)) return ok(null);
       if (!Array.isArray(raw)) return err("Upload the file again");
@@ -399,24 +419,19 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   signature: {
     label: "Signature",
-    hint: "Draw to sign",
-    group: "Rich",
-    icon: "✍",
-    defaults: () => ({ label: "Sign here" }),
-    validate: (raw, _f, ctx) => {
-      if (blank(raw)) return ok(null);
-      // Stored as an upload (a PNG of the drawing), like a file field with one file.
-      const id = Array.isArray(raw) ? raw[0] : raw;
-      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return err("Sign again");
-      if (ctx.files && !ctx.files.has(id)) return err("Sign again");
-      return ok([id]);
-    },
+    icon: "i-lucide-signature",
+    defaults: () => ({ label: "Signature" }),
+    validate: singleUpload("Sign again"),
+  },
+  audio: {
+    label: "Voice recording",
+    icon: "i-lucide-mic",
+    defaults: () => ({ label: "Voice recording" }),
+    validate: singleUpload("Record it again"),
   },
   address: {
     label: "Address",
-    hint: "Street, city, country",
-    group: "Rich",
-    icon: "⌂",
+    icon: "i-lucide-map-pin-house",
     defaults: () => ({ label: "Address", addressParts: { line2: true, state: true, postal: true, country: true } }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
@@ -441,11 +456,56 @@ export const FIELDS: Record<FieldType, Spec> = {
       return ok(out as Record<string, unknown>);
     },
   },
+  location: {
+    label: "Location coordinates",
+    icon: "i-lucide-map-pin",
+    defaults: () => ({ label: "Location" }),
+    validate: (raw) => {
+      if (blank(raw)) return ok(null);
+      const { lat, lng } = (typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+      if (blank(lat) && blank(lng)) return ok(null);
+      const [a, b] = [toNumber(lat), toNumber(lng)];
+      if (!Number.isFinite(a) || Math.abs(a) > 90) return err("Latitude is a number from -90 to 90");
+      if (!Number.isFinite(b) || Math.abs(b) > 180) return err("Longitude is a number from -180 to 180");
+      return ok({ lat: a, lng: b });
+    },
+  },
+  table: {
+    label: "Table",
+    icon: "i-lucide-table",
+    defaults: () => ({
+      label: "Untitled question",
+      columns: [
+        { ...opt("Column 1"), kind: "text" as const },
+        { ...opt("Column 2"), kind: "text" as const },
+      ],
+    }),
+    validate: (raw, f) => {
+      if (blank(raw)) return ok(null);
+      const input = (raw as Partial<TableValue>)?.rows;
+      if (!Array.isArray(input)) return err("Fill in the table");
+      const rows: Record<string, string>[] = [];
+      for (const r of input.slice(0, TABLE_ROWS_MAX)) {
+        const row: Record<string, string> = {};
+        for (const c of f.columns ?? []) {
+          const cell = String((r as Record<string, unknown> | null)?.[c.id] ?? "").trim().slice(0, 1000);
+          if (!cell) continue;
+          if (c.kind === "number" && !Number.isFinite(Number(cell))) return err(`${c.label} needs a number`);
+          if (c.kind === "date" && !isDay(cell)) return err(`${c.label} needs a date`);
+          if (c.kind === "select" && !c.choices?.includes(cell)) return err(`Pick one of the choices for ${c.label}`);
+          row[c.id] = cell;
+        }
+        if (Object.keys(row).length) rows.push(row);
+      }
+      if (!rows.length) return ok(null);
+      if (f.min && rows.length < f.min) return err(`Add at least ${f.min} rows`);
+      if (f.max && rows.length > f.max) return err(`Add at most ${f.max} rows`);
+      return ok({ rows });
+    },
+  },
   github: {
     label: "GitHub repo",
-    hint: "github.com/owner/repo",
-    group: "Rich",
-    icon: "⌥",
+    icon: "i-lucide-git-branch",
     defaults: () => ({ label: "GitHub repository", placeholder: "https://github.com/you/project" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
@@ -459,10 +519,8 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   timezone: {
     label: "Time zone",
-    hint: "Filled in from their device",
-    group: "Rich",
-    icon: "🌐",
-    defaults: () => ({ label: "What time zone are you in?", help: "We filled this in from your device. Change it if it's wrong." }),
+    icon: "i-lucide-globe",
+    defaults: () => ({ label: "Time zone" }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
       if (typeof raw !== "string") return err("Pick a time zone");
@@ -472,10 +530,8 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   availability: {
     label: "Weekly availability",
-    hint: "Days × time of day",
-    group: "Rich",
-    icon: "▦",
-    defaults: () => ({ label: "When are you usually free?", help: "In your own time zone." }),
+    icon: "i-lucide-calendar-range",
+    defaults: () => ({ label: "Weekly availability" }),
     validate: (raw, f) => {
       if (blank(raw)) return ok(null);
       if (!Array.isArray(raw)) return err("Pick the times you're free");
@@ -487,9 +543,7 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
   hidden: {
     label: "Hidden field",
-    hint: "From the link or Hack Club",
-    group: "Rich",
-    icon: "◌",
+    icon: "i-lucide-eye-off",
     defaults: () => ({ label: "Hidden value", prefill: { source: "url", value: "ref" } }),
     validate: (raw) => {
       if (blank(raw)) return ok(null);
@@ -498,54 +552,68 @@ export const FIELDS: Record<FieldType, Spec> = {
       return ok(raw.slice(0, 2000));
     },
   },
+  heading: {
+    label: "Heading",
+    icon: "i-lucide-heading",
+    defaults: () => ({ label: "Heading", size: "lg" }),
+    validate: () => ok(null),
+  },
   statement: {
-    label: "Text block",
-    hint: "Heading or info",
-    group: "Layout",
-    icon: "T",
-    defaults: () => ({ label: "A note for the person filling this in", size: "md" }),
+    label: "Paragraph",
+    icon: "i-lucide-pilcrow",
+    defaults: () => ({ label: "Paragraph text", size: "md" }),
+    validate: () => ok(null),
+  },
+  banner: {
+    label: "Banner",
+    icon: "i-lucide-info",
+    defaults: () => ({ label: "Something people should know", tone: "info" }),
     validate: () => ok(null),
   },
   image_block: {
     label: "Image",
-    hint: "A picture, no answer",
-    group: "Layout",
-    icon: "🖼",
+    icon: "i-lucide-image",
     defaults: () => ({ label: "Image", hideLabel: true, src: "" }),
     validate: () => ok(null),
   },
   video: {
     label: "Video",
-    hint: "YouTube, Vimeo, file",
-    group: "Layout",
-    icon: "▶",
+    icon: "i-lucide-video",
     defaults: () => ({ label: "Video", hideLabel: true, src: "" }),
+    validate: () => ok(null),
+  },
+  pdf: {
+    label: "PDF viewer",
+    icon: "i-lucide-file-text",
+    defaults: () => ({ label: "PDF", hideLabel: true, src: "", height: 520 }),
+    validate: () => ok(null),
+  },
+  html: {
+    label: "HTML",
+    icon: "i-lucide-code",
+    defaults: () => ({ label: "HTML", hideLabel: true, html: "", height: 240 }),
     validate: () => ok(null),
   },
   divider: {
     label: "Divider",
-    hint: "A line",
-    group: "Layout",
-    icon: "—",
+    icon: "i-lucide-separator-horizontal",
     defaults: () => ({ label: "Divider", hideLabel: true }),
     validate: () => ok(null),
   },
 };
 
-export const FIELD_GROUPS: FieldGroup[] = ["Text", "Choice", "Values", "Rich", "Layout"];
-
-const LAYOUT_TYPES = new Set<FieldType>(["statement", "image_block", "video", "divider"]);
+const LAYOUT_TYPES = new Set<FieldType>(["heading", "statement", "banner", "image_block", "video", "pdf", "html", "divider"]);
 /** Takes an answer. */
 export const isInput = (t: FieldType) => !LAYOUT_TYPES.has(t);
-/** Has a visible input the person interacts with (hidden fields don't). */
-export const isVisibleInput = (t: FieldType) => isInput(t) && t !== "hidden";
-export const hasOptions = (t: FieldType) => t === "single_choice" || t === "multi_choice" || t === "dropdown";
+export const hasOptions = (t: FieldType) => t === "single_choice" || t === "multi_choice" || t === "dropdown" || t === "multi_select";
+/** The answer is a list of option ids. */
+export const isMulti = (t: FieldType) => t === "multi_choice" || t === "multi_select";
 /** Types that carry an options list. */
 export const takesOptions = (t: FieldType) => hasOptions(t) || t === "consent" || t === "ranking" || t === "matrix";
 /** Answers are uploads. */
-export const isUpload = (t: FieldType) => t === "file" || t === "signature";
+export const isUpload = (t: FieldType) => t === "file" || t === "signature" || t === "audio";
 /** Types whose answers can be checked against a quiz key. */
-export const isQuizzable = (t: FieldType) => t === "single_choice" || t === "multi_choice" || t === "dropdown" || t === "short_text" || t === "number" || t === "yes_no";
+export const isQuizzable = (t: FieldType) => hasOptions(t) || t === "short_text" || t === "number" || t === "yes_no";
 
 /** Short random id; ids only need to be unique within a form. */
 export function newId(prefix: string) {
@@ -587,6 +655,7 @@ export function displayAnswer(field: FormField, value: AnswerValue | undefined, 
     case "dropdown":
       return optLabel(field, String(value));
     case "multi_choice":
+    case "multi_select":
     case "ranking":
       return Array.isArray(value) ? value.map((v, i) => (field.type === "ranking" ? `${i + 1}. ` : "") + optLabel(field, v)).join(", ") : optLabel(field, String(value));
     case "consent":
@@ -610,8 +679,23 @@ export function displayAnswer(field: FormField, value: AnswerValue | undefined, 
       const a = value as AddressValue;
       return [a.line1, a.line2, a.city, [a.state, a.postal].filter(Boolean).join(" "), a.country].filter(Boolean).join(", ");
     }
+    case "date_range": {
+      const r = value as DateRangeValue;
+      return r.start ? `${r.start} to ${r.end}` : "";
+    }
+    case "datetime":
+      return String(value).replace("T", " ");
+    case "location": {
+      const l = value as LocationValue;
+      return `${l.lat}, ${l.lng}`;
+    }
+    case "table":
+      return ((value as TableValue).rows ?? [])
+        .map((r) => (field.columns ?? []).flatMap((c) => (r[c.id] ? [`${c.label}: ${r[c.id]}`] : [])).join(", "))
+        .join("; ");
     case "file":
     case "signature":
+    case "audio":
       return Array.isArray(value) ? value.map((id) => files?.get(id)?.name ?? `file ${id.slice(0, 8)}`).join(", ") : "";
     case "timezone":
       return `${value} (${fmtOffset(offsetMinutes(String(value)))})`;
@@ -637,6 +721,7 @@ export function exportValue(field: FormField, value: AnswerValue | undefined): u
     case "dropdown":
       return optLabel(field, String(value));
     case "multi_choice":
+    case "multi_select":
     case "ranking":
     case "consent":
       return Array.isArray(value) ? value.map((v) => optLabel(field, v)) : value;
@@ -650,6 +735,8 @@ export function exportValue(field: FormField, value: AnswerValue | undefined): u
         }),
       );
     }
+    case "table":
+      return ((value as TableValue).rows ?? []).map((r) => Object.fromEntries((field.columns ?? []).map((c) => [c.label, r[c.id] ?? null])));
     default:
       return value;
   }

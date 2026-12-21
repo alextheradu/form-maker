@@ -1,9 +1,23 @@
-type Ask = { title: string; body?: string; confirm?: string; danger?: boolean; input?: { label: string; value?: string; placeholder?: string } };
-type Pending = Ask & { resolve: (v: string | boolean | null) => void };
+import ConfirmDialog from "~/components/ConfirmDialog.vue";
 
-/** `await confirm({...})` → true/false, or the typed text when `input` is given (null if cancelled). */
+export type ConfirmOptions = {
+  title: string;
+  body?: string;
+  confirm?: string;
+  danger?: boolean;
+  /** Ask for text too. With `match`, the button unlocks once the text equals it. */
+  input?: { label: string; value?: string; placeholder?: string; match?: string };
+};
+
+/** Opens a dialog. `ask` resolves to true or false; `prompt` to the text, or null when cancelled. */
 export function useConfirm() {
-  const pending = useState<Pending | null>("confirm", () => null);
-  const confirm = (ask: Ask) => new Promise<string | boolean | null>((resolve) => (pending.value = { ...ask, resolve }));
-  return { pending, confirm };
+  const overlay = useOverlay();
+  const show = (o: ConfirmOptions) => overlay.create(ConfirmDialog, { destroyOnClose: true }).open(o).result;
+  return {
+    ask: async (o: Omit<ConfirmOptions, "input">) => (await show(o)) === true,
+    prompt: async (o: ConfirmOptions & Required<Pick<ConfirmOptions, "input">>) => {
+      const v = await show(o);
+      return typeof v === "string" ? v : null;
+    },
+  };
 }

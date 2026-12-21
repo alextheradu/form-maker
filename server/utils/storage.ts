@@ -66,7 +66,7 @@ export function sniffMime(buf: Buffer, claimed: string): string {
 }
 
 /** Types we let the browser render inline. Everything else is forced to download. SVG is excluded (scripts). */
-export const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "font/woff2", "font/woff", "font/ttf", "font/otf"]);
+export const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "font/woff2", "font/woff", "font/ttf", "font/otf"]);
 
 export const fileRef = (f: Pick<FileRow, "id" | "name" | "size" | "mime">) => ({ id: f.id, name: f.name, size: f.size, mime: f.mime });
 export const fileUrl = (f: Pick<FileRow, "id" | "name">) => `/files/${f.id}/${encodeURIComponent(f.name)}`;

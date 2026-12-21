@@ -5,11 +5,11 @@ import { forms } from "../../../db/schema";
 import { definitionProblems, RESERVED_SLUGS, sanitizeDefinition, sanitizeSettings, SLUG } from "../../../../shared/forms/logic";
 import { sanitizeTheme } from "../../../../shared/theme/schema";
 
-type Body = { title?: string; description?: string | null; definition?: unknown; theme?: unknown; settings?: unknown; slug?: string };
+type Body = { title?: string; description?: string | null; definition?: unknown; theme?: unknown; settings?: unknown; slug?: string; folderId?: string | null };
 
 export default defineEventHandler(async (event) => {
   const body = (await readBody<Body>(event)) ?? {};
-  const { form } = await requireForm(event, "editor");
+  const { form, user } = await requireForm(event, "editor");
   const patch: Partial<typeof forms.$inferInsert> = {};
   let draftChanged = false;
 
@@ -35,6 +35,10 @@ export default defineEventHandler(async (event) => {
     if (!SLUG.test(slug) || RESERVED_SLUGS.has(slug)) throw createError({ statusCode: 400, statusMessage: "Links can use lowercase letters, numbers and dashes" });
     if ((await uniqueSlug(slug, form.id)) !== slug) throw createError({ statusCode: 409, statusMessage: "That link is taken" });
     patch.slug = slug;
+  }
+  if (body.folderId !== undefined && form.ownerId === user.id) {
+    if (body.folderId !== null && !(await ownFolder(user.id, body.folderId))) throw createError({ statusCode: 404, statusMessage: "Folder not found" });
+    patch.folderId = body.folderId;
   }
   if (draftChanged && form.publishedVersionId) patch.dirty = true;
   if (!Object.keys(patch).length) return { ok: true, form: editorView(form) };

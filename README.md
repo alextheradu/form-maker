@@ -1,26 +1,24 @@
 # Formwork
 
-A free, open form builder for Hack Club. It does what Fillout and Typeform do with no paywalls, and adds cont.d's review workflow, Hack Club sign-in, fully customizable layouts, and an AI designer that can make a form look like any repo, website or screenshot.
+A form builder for Hack Club: a drag-and-drop editor, logic, your own design, Hack Club sign-in and response reviewing, with nothing behind a paywall.
 
-## What's in it
+![The editor](public/editor.webp)
 
-**Questions** (30 types): short answer, paragraph, email, phone, link, number (with units), multiple choice, checkboxes, dropdown (searchable), yes/no, ranking, matrix, agreements, opinion scale / NPS, rating (stars, hearts, thumbs, numbers), slider, date, time, color, file upload (multiple, type and size limits), signature, address, GitHub repo, time zone (filled in from the device), weekly availability, hidden fields, plus text, image, video and divider blocks. Picture choices, "Other" options, randomized order, side-by-side fields.
+## What it does
 
-**Logic**: show or hide questions and pages on any earlier answer, Hack Club identity field or URL parameter (all/any rules, 13 operators); jumps between pages and straight to endings; calculated variables with a small, safe formula language (`if`, `round`, `sum`, `avg`, `concat`, `days_between`, `age`…); quiz scoring with points per option and answer keys; several endings chosen by rules, with redirects; `{{piping}}` of answers, variables, score and Hack Club fields into any text.
+**Editor.** Fields are dragged onto the page itself and edited in place. Drop one beside another to make columns. Pages, a cover, a review page and endings sit along the bottom. Undo, version history, keyboard shortcuts and a desktop/mobile preview are built in.
 
-**Hack Club**: creators and respondents sign in with Hack Club Auth. Forms can require sign-in, verified people only, YSWS-eligible people only, or an allowlist. Questions can prefill (and lock) name, email, Slack ID, address, phone, birthday and verification status from the person's Hack Club account. Forms that need more scopes ask for them.
+**Fields.** Short and long answer, email, phone, URL, address, GitHub repo, number, currency; multiple choice, picture choice, checkboxes, dropdown, multiselect, yes/no, checkbox, switch, agreements, matrix; date, time, date and time, date range, weekly availability, time zone; rating, slider, opinion scale, NPS, ranking; file upload, signature, voice recording, location, color, table, hidden. Headings, text, banners, images, video, PDFs, HTML and dividers for everything around them.
 
-**Responses** (cont.d's workflow): statuses (new, in review, needs info, accepted, rejected, withdrawn); keyboard-driven inbox; decisions with notes, Slack DM or email to the person, and undo; per-question reviewer scoring with rubrics and weights; blind review that redacts names; internal comments and a timeline. Also partial responses (autosaved drafts), editing after sending, withdrawing, one response per person, a table view, a summary with charts, a funnel and drop-off analytics, and CSV/JSON export.
+**Logic.** Show or hide fields and pages, and branch between pages and endings on a map. Rules can read any earlier answer, a calculation, the quiz score, a URL parameter or the person's Hack Club account. Any text can include earlier answers.
 
-**Publishing**: draft and published versions, so live forms only change when you press Publish and old answers keep their questions. You can schedule opening and closing, cap responses, set a password and add a captcha (Turnstile). There's a custom link, QR code, prefill links and embeds (inline, popup, slider).
+**Design.** Plain, card, image beside, image behind, one question at a time, or chat. Backgrounds, fonts, colors, corners, frames and custom CSS. With an AI key it can design a theme from a description, a GitHub repo, a website or screenshots, and write whole forms.
 
-**Notifications**: Slack DMs to respondents, posts to a Slack channel, owner emails, respondent confirmation emails, and signed webhooks with a delivery log. Collaborators can be editors, reviewers or viewers.
+**Hack Club.** Sign in with Hack Club Auth. Limit a form to verified or YSWS-eligible people, and fill in (and lock) names, emails, Slack IDs and addresses from their account.
 
-**Design**: 5 layouts (classic card, one question at a time, split screen, minimal, chat). Backgrounds can be solid, gradient, image (blur, overlay), 8 patterns or 4 animated styles. You can set colors, Google or custom fonts, radii, borders, shadows, glass, input, choice and button styles, and window, retro window, terminal, browser, paper or sticker chrome. Progress styles, logo, cover image, page images and scoped custom CSS are all supported. There are 14 presets and a theme library.
+**Results.** A table with filters and CSV/JSON export, unfinished responses, per-question charts and drop-off analytics. Forms can also be reviewed: accept, reject or ask for more, with Slack or email messages, rubrics, weighted scores, blind review and notes.
 
-**AI** (optional, Claude through Hack Club AI or the Anthropic API):
-- **Design a theme:** from a description, a GitHub repo (it reads the CSS, components, fonts and wallpapers), a website, or screenshots. It copies the repo's images and fonts into the app.
-- **Write a whole form:** from a description.
+**Integrations.** Airtable (creates a record per response and updates it on edits), Slack, Discord, email and signed webhooks. Embeds inline, as a popup or as a side panel.
 
 ## Run it locally
 
@@ -30,7 +28,7 @@ cp .env.example .env   # nothing is required for local dev
 DEV_LOGIN=1 pnpm dev
 ```
 
-Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people at `/auth/dev`, and without `DATABASE_URL` it uses an embedded Postgres (PGlite) in `.data/`. Tests: `pnpm test`.
+Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people at `/auth/dev`, and without `DATABASE_URL` it uses an embedded Postgres (PGlite) in `.data/`. Checks: `pnpm test` and `pnpm typecheck`.
 
 ## Deploy on Hack Club Orchard
 
@@ -40,14 +38,23 @@ Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people
 4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `AI_API_KEY` (plus `AI_BASE_URL=https://ai.hackclub.com/proxy/v1` and `AI_MODEL=anthropic/claude-opus-5.5` for Hack Club AI), `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
 5. **Deploy.** The health check is `GET /api/health`.
 
-Every external endpoint (Hack Club Auth, the Anthropic API, GitHub, Slack, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.
+Every external endpoint (Hack Club Auth, the AI API, GitHub, Slack, Airtable, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.
 
 Uploads are stored in Postgres by default, so Orchard's database backups cover them and no volume is needed. Set `S3_*` to use object storage instead. The app keeps no state on disk, so you can run several replicas. Rate limits are per replica.
 
 ## How it's built
 
-Nuxt 4 (Vue 3), Drizzle ORM on Postgres, nuxt-auth-utils sessions, and the Anthropic SDK.
+Nuxt 4, Nuxt UI, Drizzle on Postgres, and nuxt-auth-utils for sessions.
 
-- `shared/`: the form engine (field registry, validation, logic, formula language, piping, quiz and review scoring, summaries) and the theme system. The browser and the server run exactly the same code, and the server re-validates everything.
-- `server/`: API routes, Hack Club OAuth, storage, notifications, SSRF-safe fetching, and the AI designer.
-- `app/components/form/`: the renderer, used by the public form, embeds, the builder canvas and theme previews.
+| | |
+|---|---|
+| `shared/forms/` | The form engine: fields and their validation, logic, formulas, scoring, row layout. The browser and server run the same code, and the server checks everything again. |
+| `shared/theme/` | Theme schema, presets and the CSS variables they turn into. |
+| `server/` | API, Hack Club sign-in, uploads, notifications, integrations, the AI designer. |
+| `app/components/form/` | The form people fill in. The editor's canvas renders the same components. |
+| `app/composables/useEditor.ts` | Editor state: selection, undo and every change to a draft. |
+| `app/components/{editor,theme,settings,integrate,results}/` | One folder per part of the app. |
+
+To add a field type: add it to `FIELD_TYPES` in `shared/forms/types.ts`, describe and validate it in `shared/forms/fields.ts`, give it an input in `app/components/form/input/`, and list it in `app/utils/palette.ts`.
+
+Integration tokens are encrypted with a key derived from `NUXT_APP_SECRET`. If you change that secret, people sign in again and reconnect their integrations.

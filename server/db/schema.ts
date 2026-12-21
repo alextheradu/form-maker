@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigserial, boolean, customType, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { AddressValue, Answers, FormDefinition, FormSettings, MemberRole, ResponseMeta, ResponseSnapshot } from "../../shared/forms/types";
+import type { IntegrationConfig, IntegrationType } from "../../shared/integrations";
 import type { Theme } from "../../shared/theme/schema";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
@@ -44,6 +45,20 @@ export const users = pgTable("users", {
 export const formStatus = pgEnum("form_status", ["draft", "open", "closed", "archived"]);
 export const responseStatus = pgEnum("response_status", ["draft", "submitted", "in_review", "needs_info", "accepted", "rejected", "withdrawn"]);
 
+/** Personal folders on the dashboard. */
+export const folders = pgTable(
+  "folders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("folders_owner_idx").on(t.ownerId)],
+);
+
 export const forms = pgTable(
   "forms",
   {
@@ -61,6 +76,8 @@ export const forms = pgTable(
     /** Draft differs from the published version. */
     dirty: boolean("dirty").notNull().default(false),
     ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    /** The owner's folder. */
+    folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [index("forms_owner_idx").on(t.ownerId)],
@@ -228,6 +245,27 @@ export const webhookDeliveries = pgTable(
   (t) => [index("webhook_deliveries_form_idx").on(t.formId, t.createdAt)],
 );
 
+/** Places a form sends its responses: an Airtable table, a Discord channel. */
+export const integrations = pgTable(
+  "integrations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    type: text("type").$type<IntegrationType>().notNull(),
+    config: jsonb("config").$type<IntegrationConfig>().notNull(),
+    /** API token or webhook URL, encrypted (server/utils/seal.ts). Never sent to the browser. */
+    secret: text("secret").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    ...timestamps,
+  },
+  (t) => [index("integrations_form_idx").on(t.formId)],
+);
+
+export type Integration = typeof integrations.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Form = typeof forms.$inferSelect;
 export type FormVersion = typeof formVersions.$inferSelect;

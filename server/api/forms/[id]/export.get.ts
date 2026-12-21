@@ -1,6 +1,6 @@
 // CSV or JSON of every response. ?format=json for JSON; ?status=accepted,rejected to filter.
 import { csvRow } from "../../../../shared/forms/csv";
-import { exportValue } from "../../../../shared/forms/fields";
+import { exportValue, isUpload } from "../../../../shared/forms/fields";
 import { RESPONSE_STATUSES, type ResponseStatus } from "../../../../shared/forms/types";
 
 export default defineEventHandler(async (event) => {
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
       answers: Object.fromEntries(columns.filter((c) => r.answers[c.id] !== undefined).map((c) => [c.ref ?? c.id, exportValue(c, r.answers[c.id])])),
       files: Object.fromEntries(
         columns
-          .filter((c) => (c.type === "file" || c.type === "signature") && Array.isArray(r.answers[c.id]))
+          .filter((c) => isUpload(c.type) && Array.isArray(r.answers[c.id]))
           .map((c) => [c.ref ?? c.id, (r.answers[c.id] as string[]).map((id) => ({ id, name: files.get(id)?.name ?? null, url: `${env.baseUrl}/files/${id}/${encodeURIComponent(files.get(id)?.name ?? "file")}` }))]),
       ),
     }));

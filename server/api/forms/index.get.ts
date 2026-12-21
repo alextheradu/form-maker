@@ -1,6 +1,6 @@
 // The dashboard list: forms you own or were added to (everything, for instance admins).
-import { and, count, desc, eq, inArray, notInArray, or } from "drizzle-orm";
-import { formMembers, forms, responses } from "../../db/schema";
+import { and, asc, count, desc, eq, inArray, notInArray, or } from "drizzle-orm";
+import { folders, formMembers, forms, responses } from "../../db/schema";
 import { windowState } from "../../../shared/forms/logic";
 import type { FormRole } from "../../../shared/forms/types";
 
@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
       ownerId: forms.ownerId,
       updatedAt: forms.updatedAt,
       createdAt: forms.createdAt,
+      folderId: forms.folderId,
     })
     .from(forms)
     .where(admin ? undefined : or(eq(forms.ownerId, user.id), memberOf.size ? inArray(forms.id, [...memberOf.keys()]) : undefined))
@@ -50,6 +51,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     canCreate: canCreateForms(user),
+    folders: await db.select({ id: folders.id, name: folders.name }).from(folders).where(eq(folders.ownerId, user.id)).orderBy(asc(folders.name)),
     forms: rows.map((r) => {
       const role: FormRole = r.ownerId === user.id || admin ? "owner" : (memberOf.get(r.id) ?? "viewer");
       return {
@@ -60,6 +62,7 @@ export default defineEventHandler(async (event) => {
         state: windowState(r.status, r.settings, total.get(r.id) ?? 0),
         role,
         mine: r.ownerId === user.id,
+        folderId: r.ownerId === user.id ? r.folderId : null,
         published: !!r.publishedVersionId,
         dirty: r.dirty,
         reviewable: r.settings.reviewable,

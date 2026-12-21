@@ -75,5 +75,5 @@ export function redact(text: string, names: string[]) {
 }
 
 /** Answers that point straight at who someone is. Blind review folds them away until you ask. */
-export const IDENTIFYING_TYPES = new Set(["email", "phone", "github", "address", "url", "file", "signature", "hidden"]);
+export const IDENTIFYING_TYPES = new Set(["email", "phone", "github", "address", "url", "file", "signature", "audio", "location", "hidden"]);
 export const isIdentifying = (f: FormField) => f.identifying === true || IDENTIFYING_TYPES.has(f.type) || f.prefill?.source === "hca";

@@ -10,3 +10,5 @@ allowBuilds:
   sharp: true
   '@parcel/watcher': false
   vue-demi: true
+  vue-router: false
+  skills: false

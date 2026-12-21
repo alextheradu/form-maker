@@ -16,7 +16,7 @@ export async function api<T = unknown>(url: string, opts: NitroFetchOptions<stri
     const wrapped = new Error(errorMessage(e)) as ApiError;
     wrapped.status = err.status ?? err.statusCode;
     wrapped.data = err.data?.data;
-    if (opts.toast !== false && import.meta.client) useToast().error(wrapped.message);
+    if (opts.toast !== false && import.meta.client) notifyError(wrapped.message);
     throw wrapped;
   }
 }

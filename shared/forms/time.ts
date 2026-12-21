@@ -67,23 +67,6 @@ export function fmtOffset(minutes: number) {
 /** "Europe/London" → "London". */
 export const cityOf = (zone: string) => zone.split("/").at(-1)!.replace(/_/g, " ");
 
-export function localTime(zone: string, at = new Date()) {
-  try {
-    return new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", weekday: "short" }).format(at);
-  } catch {
-    return "";
-  }
-}
-
-/** "5h ahead of you", "same time as you". */
-export function relativeTo(zone: string, viewerZone: string, at = new Date()) {
-  const diff = offsetMinutes(zone, at) - offsetMinutes(viewerZone, at);
-  if (diff === 0) return "same time as you";
-  const abs = Math.abs(diff);
-  const text = abs % 60 ? `${Math.floor(abs / 60)}h ${abs % 60}m` : `${abs / 60}h`;
-  return `${text} ${diff > 0 ? "ahead of" : "behind"} you`;
-}
-
 export function describeAvailability(slots: string[]) {
   if (!slots.length) return "";
   return DAYS.flatMap((d) => {

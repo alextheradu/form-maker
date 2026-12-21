@@ -1,4 +1,4 @@
-// Upload for a file or signature question. The file stays unattached until the response is sent.
+// Upload for a file, signature or voice question. The file stays unattached until the response is sent.
 import { allFields } from "../../../../shared/forms/logic";
 import { isUpload } from "../../../../shared/forms/fields";
 
@@ -36,8 +36,9 @@ export default defineEventHandler(async (event) => {
   const limit = Math.min(maxBytes, (field.type === "signature" ? 2 : (field.maxSizeMb ?? 10)) * 1024 * 1024);
   if (file.data.length > limit) throw createError({ statusCode: 413, statusMessage: `That file is too big (max ${Math.round(limit / 1024 / 1024)} MB)` });
   if (!file.data.length) throw createError({ statusCode: 400, statusMessage: "That file is empty" });
-  const mime = sniffMime(file.data, file.type ?? "");
+  const mime = sniffMime(file.data, (file.type ?? "").split(";")[0]!.trim());
   if (field.type === "signature" && mime !== "image/png") throw createError({ statusCode: 400, statusMessage: "Signatures must be PNG" });
+  if (field.type === "audio" && !/^(audio|video)\/(webm|mp4|ogg|mpeg|wav|x-m4a)$/.test(mime)) throw createError({ statusCode: 400, statusMessage: "Recordings must be audio" });
   if (field.type === "file" && !accepts(field.accept, file.filename!, mime)) throw createError({ statusCode: 400, statusMessage: "That kind of file isn't accepted here" });
 
   const stored = await storeFile({ formId: form.id, kind: "answer", uploaderId: user?.id ?? null, tokenHash, name: file.filename!, mime, data: file.data });

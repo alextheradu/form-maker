@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { formVersions, responseEvents, responses, type Form, type Response } from "../db/schema";
-import { overallScore, type ScoreMeta, type ScoreParts } from "../../shared/forms/scoring";
+import type { ScoreMeta } from "../../shared/forms/scoring";
 import type { FormDefinition } from "../../shared/forms/types";
 
 export async function requireResponse(event: Parameters<typeof getRouterParam>[0], form: Form): Promise<Response> {
@@ -52,8 +52,4 @@ export async function markInReview(r: Pick<Response, "id" | "status" | "assignee
     .where(and(eq(responses.id, r.id), eq(responses.status, "submitted")))
     .returning({ id: responses.id });
   if (moved) await db.insert(responseEvents).values({ responseId: r.id, actorId, kind: "status", meta: { from: "submitted", to: "in_review" } });
-}
-
-export function scoreFromParts(def: FormDefinition, parts: ScoreParts) {
-  return overallScore(def, parts);
 }

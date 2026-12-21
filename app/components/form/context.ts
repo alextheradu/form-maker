@@ -1,18 +1,28 @@
 import type { InjectionKey } from "vue";
 import type { FileRef, Labels } from "#shared/forms/types";
 
-/** What field inputs need from the running form. */
+/** What field inputs need from the form around them. */
 export type RunCtx = {
   slug: string;
   preview: boolean;
-  /** No network: builder canvas and theme previews. */
+  /** In the editor: nothing is uploaded. */
   static: boolean;
   labels: Labels;
-  /** Letter shortcuts for choices (focus/chat layouts). */
+  /** Letter shortcuts for choices (one-question-at-a-time layouts). */
   keyed: boolean;
-  /** Uploaded files' names/sizes by id, so answers can show them. */
+  /** Uploaded files' names and sizes by id, so answers can show them. */
   files: Map<string, FileRef & { preview?: string }>;
   headers: () => Record<string, string>;
 };
-
 export const RUN: InjectionKey<RunCtx> = Symbol("fw-run");
+
+export type OptionList = "options" | "columns";
+/** Provided by the editor's canvas so options can be typed straight into the field. */
+export type FieldEditCtx = {
+  rename: (list: OptionList, id: string, label: string) => void;
+  add: (list: OptionList, afterId?: string) => void;
+  remove: (list: OptionList, id: string) => void;
+  /** Option to put the cursor in once it renders. */
+  focusId: Ref<string | null>;
+};
+export const FIELD_EDIT: InjectionKey<FieldEditCtx> = Symbol("fw-field-edit");

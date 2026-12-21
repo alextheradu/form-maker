@@ -2,15 +2,17 @@
 // validation and cleanup of builder input. Pure; the browser and the server run the same code.
 
 import { runFormula, type CalcValue } from "./calc";
-import { displayAnswer, FIELDS, hasOptions, isInput, isUpload, newId, refFromLabel, safeRegex, takesOptions, type FieldCtx } from "./fields";
+import { displayAnswer, FIELDS, hasOptions, isInput, isMulti, isUpload, newId, refFromLabel, safeRegex, TABLE_ROWS_MAX, takesOptions, type FieldCtx } from "./fields";
 import {
   ACCESS_MODES,
   CONDITION_OPS,
   DEFAULT_LABELS,
   DEFAULT_SETTINGS,
   FIELD_TYPES,
+  FIELD_WIDTHS,
   HCA_KEYS,
   OTHER_PREFIX,
+  TABLE_COLUMN_KINDS,
   WEBHOOK_EVENTS,
   type AnswerValue,
   type Answers,
@@ -55,7 +57,7 @@ export function makeEnv(def: FormDefinition, answers: Answers, respondent: Respo
 function isCorrect(field: FormField, value: AnswerValue | undefined): boolean {
   if (!field.correct?.length || empty(value)) return false;
   const key = field.correct;
-  if (field.type === "multi_choice") {
+  if (isMulti(field.type)) {
     const picks = Array.isArray(value) ? value : [];
     return picks.length === key.length && key.every((k) => picks.includes(k));
   }
@@ -83,7 +85,7 @@ export function maxQuizScore(def: FormDefinition): number {
   let max = 0;
   for (const f of allFields(def)) {
     const pts = (f.options ?? []).map((o) => o.points ?? 0).filter((p) => p > 0);
-    if (pts.length) max += f.type === "multi_choice" ? pts.reduce((a, b) => a + b, 0) : Math.max(...pts);
+    if (pts.length) max += isMulti(f.type) ? pts.reduce((a, b) => a + b, 0) : Math.max(...pts);
     if (f.correct?.length) max += 1;
   }
   return max;
@@ -96,7 +98,7 @@ function calcValue(field: FormField, v: AnswerValue | undefined): CalcValue {
   if (v === undefined || v === null) return null;
   const label = (id: string) => (id.startsWith(OTHER_PREFIX) ? id.slice(OTHER_PREFIX.length) : (field.options?.find((o) => o.id === id)?.label ?? id));
   if (field.type === "single_choice" || field.type === "dropdown") return label(String(v));
-  if (field.type === "multi_choice" || field.type === "ranking" || field.type === "consent") return Array.isArray(v) ? v.map(label) : v === true;
+  if (isMulti(field.type) || field.type === "ranking" || field.type === "consent") return Array.isArray(v) ? v.map(label) : v === true;
   if (field.type === "yes_no") return v === "yes";
   if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") return v;
   if (Array.isArray(v)) return v;
@@ -314,6 +316,11 @@ export function pruneDraft(def: FormDefinition, raw: unknown): Answers {
   const clip = (s: string) => s.slice(0, 50000);
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (!fields.has(k)) continue;
+    if (fields.get(k)!.type === "table") {
+      const rows = (v as { rows?: unknown } | null)?.rows;
+      if (Array.isArray(rows)) out[k] = { rows: rows.slice(0, TABLE_ROWS_MAX).map((r) => Object.fromEntries(Object.entries((r ?? {}) as object).slice(0, 30).map(([c, cell]) => [c.slice(0, 64), String(cell ?? "").slice(0, 1000)]))) };
+      continue;
+    }
     if (typeof v === "string") out[k] = clip(v);
     else if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
     else if (typeof v === "boolean") out[k] = v;
@@ -322,6 +329,7 @@ export function pruneDraft(def: FormDefinition, raw: unknown): Answers {
       const o: Record<string, unknown> = {};
       for (const [kk, vv] of Object.entries(v as Record<string, unknown>).slice(0, 100)) {
         if (typeof vv === "string") o[kk.slice(0, 64)] = vv.slice(0, 500);
+        else if (typeof vv === "number" && Number.isFinite(vv)) o[kk.slice(0, 64)] = vv;
         else if (Array.isArray(vv)) o[kk.slice(0, 64)] = vv.filter((x): x is string => typeof x === "string").slice(0, 50).map((x) => x.slice(0, 64));
       }
       out[k] = o;
@@ -365,6 +373,7 @@ function coercePrefill(f: FormField, raw: string | undefined): AnswerValue | und
     case "dropdown":
       return byLabel(s);
     case "multi_choice":
+    case "multi_select":
       return s.split(",").map(byLabel).filter((x): x is string => !!x);
     case "number":
     case "scale":
@@ -376,8 +385,13 @@ function coercePrefill(f: FormField, raw: string | undefined): AnswerValue | und
     case "yes_no":
       return ["yes", "true", "1"].includes(s.toLowerCase()) ? "yes" : ["no", "false", "0"].includes(s.toLowerCase()) ? "no" : undefined;
     case "consent":
+      return ["yes", "true", "1"].includes(s.toLowerCase()) && !f.options?.length ? true : undefined;
+    case "table":
+    case "location":
+    case "date_range":
     case "file":
     case "signature":
+    case "audio":
     case "matrix":
     case "ranking":
     case "availability":
@@ -489,7 +503,7 @@ function cleanField(f: Record<string, unknown>, id: string, type: FormField["typ
   if (f.hideLabel === true) field.hideLabel = true;
   const placeholder = s(f.placeholder, 200);
   if (placeholder) field.placeholder = placeholder;
-  const width = pickOne(f.width, ["full", "half", "third", "two_thirds"] as const);
+  const width = pickOne(f.width, FIELD_WIDTHS);
   if (width && width !== "full") field.width = width;
 
   if (takesOptions(type)) {
@@ -502,6 +516,15 @@ function cleanField(f: Record<string, unknown>, id: string, type: FormField["typ
     if (f.multiPerRow === true && type === "matrix") field.multiPerRow = true;
     if (f.searchable === true && type === "dropdown") field.searchable = true;
   }
+  if (type === "table") {
+    field.columns = cleanOptions(f.columns, new Set()).slice(0, 12);
+    for (const c of field.columns) {
+      const raw = (f.columns as FieldOption[]).find((x) => x?.id === c.id);
+      c.kind = pickOne(raw?.kind, TABLE_COLUMN_KINDS) ?? "text";
+      if (c.kind === "select") c.choices = (Array.isArray(raw?.choices) ? raw.choices : []).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 100).map((x) => x.trim().slice(0, 200));
+    }
+  }
+  if (type === "consent" && !field.options && f.toggle === true) field.toggle = true;
   if (type === "single_choice" || type === "multi_choice") {
     const style = pickOne(f.choiceStyle, ["list", "buttons", "cards", "pills"] as const);
     if (style && style !== "list") field.choiceStyle = style;
@@ -521,7 +544,7 @@ function cleanField(f: Record<string, unknown>, id: string, type: FormField["typ
     const pattern = s(f.pattern, 500);
     if (pattern && safeRegex(pattern)) field.pattern = pattern;
   }
-  if (type === "date") {
+  if (type === "date" || type === "datetime" || type === "date_range") {
     for (const k of ["minDate", "maxDate"] as const) {
       const v = s(f[k], 10);
       if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) field[k] = v;
@@ -538,11 +561,18 @@ function cleanField(f: Record<string, unknown>, id: string, type: FormField["typ
     const p = (f.addressParts ?? {}) as Record<string, unknown>;
     field.addressParts = { line2: p.line2 === true, state: p.state === true, postal: p.postal === true, country: p.country === true };
   }
-  if (type === "image_block" || type === "video") {
+  if (type === "image_block" || type === "video" || type === "pdf") {
     const src = safeUrl(f.src);
     if (src) field.src = src;
   }
-  if (type === "statement") field.size = pickOne(f.size, ["sm", "md", "lg", "xl"] as const) ?? "md";
+  if (type === "statement" || type === "heading") field.size = pickOne(f.size, ["sm", "md", "lg", "xl"] as const) ?? (type === "heading" ? "lg" : "md");
+  if (type === "statement" || type === "heading" || type === "image_block") {
+    const align = pickOne(f.align, ["left", "center", "right"] as const);
+    if (align && align !== "left") field.align = align;
+  }
+  if (type === "banner") field.tone = pickOne(f.tone, ["info", "success", "warning", "error"] as const) ?? "info";
+  if (type === "html") field.html = s(f.html, 50000) ?? "";
+  if (type === "html" || type === "pdf") field.height = Math.max(40, Math.min(2000, Math.trunc(n(f.height) ?? 400)));
 
   const pf = f.prefill as FormField["prefill"] | undefined;
   if (pf && isInput(type) && !isUpload(type)) {
@@ -591,7 +621,8 @@ export function sanitizeDefinition(raw: unknown): FormDefinition {
       fieldCount++;
       fields.push(cleanField(f as unknown as Record<string, unknown>, fieldId, type, refs));
     }
-    const page: FormPage = { id: pageId, fields };
+    const page: FormPage = { id: pageId, fields: p.kind === "review" ? [] : fields };
+    if (p.kind === "review") page.kind = "review";
     const title = s(p.title, 300);
     if (title) page.title = title;
     const description = s(p.description, LIMITS.help);
@@ -678,8 +709,8 @@ export function definitionProblems(def: FormDefinition): string[] {
       for (const c of field.showIf?.conditions ?? []) if (!sourceOk(c.source)) problems.push(`"${field.label}" has a rule pointing at a later or missing question`);
       if (hasOptions(field.type) && !field.options?.length) problems.push(`"${field.label}" needs at least one option`);
       if ((field.type === "ranking" || field.type === "matrix") && (field.options?.length ?? 0) < 1) problems.push(`"${field.label}" needs at least one row`);
-      if (field.type === "matrix" && (field.columns?.length ?? 0) < 1) problems.push(`"${field.label}" needs at least one column`);
-      if ((field.type === "image_block" || field.type === "video") && !field.src) problems.push(`The ${field.type === "video" ? "video" : "image"} on page ${pi + 1} has no link`);
+      if ((field.type === "matrix" || field.type === "table") && (field.columns?.length ?? 0) < 1) problems.push(`"${field.label}" needs at least one column`);
+      if ((field.type === "image_block" || field.type === "video" || field.type === "pdf") && !field.src) problems.push(`The ${FIELDS[field.type].label.toLowerCase()} on page ${pi + 1} has nothing to show yet`);
       earlier.add(field.id);
     }
     for (const j of page.jumps ?? []) {
@@ -802,9 +833,4 @@ export function windowState(status: string, settings: Pick<FormSettings, "opensA
   if (settings.closesAt && Date.parse(settings.closesAt) <= now) return "closed" as const;
   if (settings.responseLimit && submitted >= settings.responseLimit) return "full" as const;
   return "open" as const;
-}
-
-/** A fresh, empty definition. */
-export function blankDefinition(): FormDefinition {
-  return { pages: [{ id: newId("p_"), fields: [] }] };
 }

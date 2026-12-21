@@ -1,7 +1,7 @@
-// Helpers for the form builder: what rules can read, which operators fit, type switching and cloning.
-import type { ConditionOp, FieldType, FormDefinition, FormField, FieldOption } from "#shared/forms/types";
+// Helpers for the editor: what rules can read, which operators fit, switching types and cloning.
+import type { ConditionOp, FieldType, FormDefinition, FormField, FieldOption, Rule } from "#shared/forms/types";
 import { HCA_KEYS } from "#shared/forms/types";
-import { FIELDS, isInput, newField, newId, takesOptions, isUpload } from "#shared/forms/fields";
+import { FIELDS, isInput, isUpload, newField, newId, takesOptions } from "#shared/forms/fields";
 
 export type SourceKind = "choice" | "multi" | "number" | "text" | "date" | "presence";
 export type RuleSource = { value: string; label: string; group: string; kind: SourceKind; options?: { id: string; label: string }[] };
@@ -12,6 +12,7 @@ export function kindOf(f: FormField): { kind: SourceKind; options?: { id: string
     case "dropdown":
       return { kind: "choice", options: (f.options ?? []).map((o) => ({ id: o.id, label: o.label })) };
     case "multi_choice":
+    case "multi_select":
     case "ranking":
       return { kind: "multi", options: (f.options ?? []).map((o) => ({ id: o.id, label: o.label })) };
     case "consent":
@@ -24,7 +25,12 @@ export function kindOf(f: FormField): { kind: SourceKind; options?: { id: string
     case "slider":
       return { kind: "number" };
     case "date":
+    case "datetime":
       return { kind: "date" };
+    case "date_range":
+    case "location":
+    case "table":
+    case "audio":
     case "file":
     case "signature":
     case "matrix":
@@ -72,7 +78,7 @@ export function opsFor(kind: SourceKind): ConditionOp[] {
 export const opLabel = (op: ConditionOp, kind: SourceKind) => (kind === "date" ? ({ gt: "is after", lt: "is before" } as Record<string, string>)[op] ?? OP_LABEL[op] : OP_LABEL[op]);
 export const opNeedsValue = (op: ConditionOp) => op !== "answered" && op !== "not_answered";
 
-const plain = (s: string) => s.replace(/\*\*|__|`|\{\{[^}]*\}\}/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || "Untitled";
+export const plain = (s: string) => s.replace(/\{\{\s*([^}]*?)\s*\}\}/g, "$1").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim().replace(/^(.{70}).+$/, "$1…") || "Untitled";
 
 /**
  * What a rule can read at a given spot: questions before it (and, for page jumps, on the page
@@ -85,7 +91,7 @@ export function ruleSources(def: FormDefinition, at: { fieldId?: string; pageId?
     for (const f of page.fields) {
       if (!at.everything && at.fieldId === f.id) break outer;
       if (!isInput(f.type)) continue;
-      out.push({ value: f.id, label: plain(f.label), group: `Page ${pi + 1}${page.title ? ` · ${plain(page.title)}` : ""}`, ...kindOf(f) });
+      out.push({ value: f.id, label: plain(f.label), group: page.title ? plain(page.title) : `Page ${pi + 1}`, ...kindOf(f) });
     }
     if (!at.everything && at.pageId === page.id) break;
   }
@@ -96,7 +102,12 @@ export function ruleSources(def: FormDefinition, at: { fieldId?: string; pageId?
     label: "Verification status",
     group: "Hack Club account",
     kind: "choice",
-    options: ["verified", "pending", "needs_submission", "ineligible"].map((s) => ({ id: s, label: s.replace("_", " ") })),
+    options: [
+      { id: "verified", label: "Verified" },
+      { id: "pending", label: "Pending" },
+      { id: "needs_submission", label: "Not submitted" },
+      { id: "ineligible", label: "Ineligible" },
+    ],
   });
   out.push({ value: "hca:ysws_eligible", label: "YSWS eligible", group: "Hack Club account", kind: "choice", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] });
   for (const k of HCA_KEYS) if (!["verification_status", "ysws_eligible", "address"].includes(k.key)) out.push({ value: `hca:${k.key}`, label: k.label, group: "Hack Club account", kind: "text" });
@@ -157,22 +168,28 @@ export function pipeTokens(def: FormDefinition): { token: string; label: string;
   return out;
 }
 
-/** Field types grouped for the palette. */
-export function paletteGroups() {
-  const groups = new Map<string, { type: FieldType; label: string; hint: string; icon: string }[]>();
-  for (const [type, spec] of Object.entries(FIELDS) as [FieldType, (typeof FIELDS)[FieldType]][]) {
-    const list = groups.get(spec.group) ?? [];
-    list.push({ type, label: spec.label, hint: spec.hint, icon: spec.icon });
-    groups.set(spec.group, list);
-  }
-  return [...groups.entries()].map(([group, items]) => ({ group, items }));
-}
-
-export const fieldLabel = (f: FormField) => (isInput(f.type) || f.type === "statement" ? plain(f.label) : FIELDS[f.type].label);
+export const fieldLabel = (f: FormField) => (isInput(f.type) || ["statement", "heading", "banner"].includes(f.type) ? plain(f.label) : FIELDS[f.type].label);
 
 export async function uploadAsset(file: File): Promise<string> {
   const fd = new FormData();
   fd.append("file", file);
   const res = await api<{ url: string }>("/api/assets", { method: "POST", body: fd });
   return res.url;
+}
+
+export const pageName = (def: FormDefinition, id: string) => {
+  const i = def.pages.findIndex((p) => p.id === id);
+  return i === -1 ? "Missing page" : def.pages[i]!.title ? plain(def.pages[i]!.title!) : def.pages[i]!.kind === "review" ? "Review" : `Page ${i + 1}`;
+};
+
+/** "Email is answered and Score is more than 3" */
+export function describeRule(def: FormDefinition, rule: Rule | undefined): string {
+  const sources = new Map(ruleSources(def, { everything: true }).map((s) => [s.value, s]));
+  const parts = (rule?.conditions ?? []).map((c) => {
+    const src = sources.get(c.source);
+    if (!src) return "a missing question";
+    const value = src.options?.find((o) => o.id === c.value)?.label ?? c.value;
+    return `${src.label} ${opLabel(c.op, src.kind)}${opNeedsValue(c.op) ? ` ${value || "…"}` : ""}`;
+  });
+  return parts.join(rule?.match === "any" ? " or " : " and ");
 }

@@ -46,7 +46,7 @@
     f.src = src(slug, extra);
     f.title = "Form";
     f.setAttribute("loading", "lazy");
-    f.setAttribute("allow", "clipboard-write; camera; microphone");
+    f.setAttribute("allow", "clipboard-write; camera; microphone; geolocation");
     f.style.cssText = "width:100%;border:0;display:block;background:transparent;color-scheme:normal;height:" + (height || 600) + "px";
     f.setAttribute("data-formwork-frame", slug);
     g.frames.push({ el: f, origin: origin, slug: slug, auto: true });
@@ -82,7 +82,7 @@
     var close = document.createElement("button");
     close.className = "fw-embed-close";
     close.setAttribute("aria-label", "Close");
-    close.textContent = "\u2715";
+    close.textContent = "\u00d7";
     var frame = makeFrame(slug, extra, 600);
     g.frames[g.frames.length - 1].auto = false;
     box.appendChild(close);

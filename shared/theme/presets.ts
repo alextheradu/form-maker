@@ -1,32 +1,17 @@
-// Starting themes. Each is a partial theme; sanitizeTheme fills the rest from the default.
+// Starting themes. Each is a partial theme; sanitizeTheme fills the rest from CARD (or the default).
 
 import { DEFAULT_THEME, sanitizeTheme, type Theme } from "./schema";
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends (infer U)[] ? U[] : T[K] extends object ? DeepPartial<T[K]> : T[K] };
 
-/** Hack Club's palette, for swatches. */
-export const HACK_CLUB_COLORS = {
-  red: "#ec3750",
-  orange: "#ff8c37",
-  yellow: "#f1c40f",
-  green: "#33d6a6",
-  cyan: "#5bc0de",
-  blue: "#338eda",
-  purple: "#a633d6",
-  darker: "#121217",
-  dark: "#17171d",
-  darkless: "#252429",
-  black: "#1f2d3d",
-  steel: "#273444",
-  slate: "#3c4858",
-  muted: "#8492a6",
-  smoke: "#e0e6ed",
-  snow: "#f9fafc",
-  white: "#ffffff",
-};
-
 const P: Record<string, DeepPartial<Theme>> = {
   default: { name: "Default" },
+  dark: {
+    name: "Dark",
+    colorScheme: "dark",
+    background: { type: "solid", color: "#111113" },
+    colors: { primary: "#3b82f6", text: "#f4f4f5", muted: "#a1a1aa", card: "#18181b", cardBorder: "#27272a", inputBg: "#18181b", inputBorder: "#3f3f46", inputText: "#f4f4f5", error: "#f87171", success: "#4ade80" },
+  },
   hackclub: {
     name: "Hack Club",
     background: { type: "solid", color: "#f9fafc" },
@@ -150,7 +135,16 @@ const P: Record<string, DeepPartial<Theme>> = {
   },
 };
 
-export const PRESETS: { key: string; theme: Theme }[] = Object.entries(P).map(([key, partial]) => ({ key, theme: sanitizeTheme(partial, DEFAULT_THEME) }));
+/** What most presets build on: a white card on a tinted page. */
+const CARD = sanitizeTheme({
+  layout: { mode: "classic", width: 680 },
+  background: { color: "#f4f4f5" },
+  colors: { primary: "#ec3750", text: "#1f2d3d", inputText: "#1f2d3d" },
+  shape: { cardRadius: 16, inputRadius: 10, buttonRadius: 10, cardShadow: "md" },
+});
+const PLAIN = new Set(["default", "dark"]);
+
+export const PRESETS: { key: string; theme: Theme }[] = Object.entries(P).map(([key, partial]) => ({ key, theme: sanitizeTheme(partial, PLAIN.has(key) ? DEFAULT_THEME : CARD) }));
 
 export function presetTheme(key: string): Theme {
   return PRESETS.find((p) => p.key === key)?.theme ?? DEFAULT_THEME;

@@ -1,6 +1,6 @@
 // Per-question aggregates for the Summary view (extends cont.d's). Pure.
 
-import { ratingMax, scaleRange } from "./fields";
+import { displayAnswer, ratingMax, scaleRange } from "./fields";
 import { BLOCKS, DAYS, fmtOffset, offsetMinutes } from "./time";
 import { OTHER_PREFIX, type AnswerValue, type FormField, type MatrixValue } from "./types";
 
@@ -38,7 +38,8 @@ export function summarize(field: FormField, values: (AnswerValue | undefined)[])
   switch (field.type) {
     case "single_choice":
     case "dropdown":
-    case "multi_choice": {
+    case "multi_choice":
+    case "multi_select": {
       const counts = new Map((field.options ?? []).map((o) => [o.id, 0]));
       let other = 0;
       for (const v of present) {
@@ -50,7 +51,7 @@ export function summarize(field: FormField, values: (AnswerValue | undefined)[])
       }
       const bars = (field.options ?? []).map((o) => ({ label: o.label, n: counts.get(o.id) ?? 0 }));
       if (field.allowOther) bars.push({ label: "Other", n: other });
-      return { kind: "choice", answered, total, bars, multi: field.type === "multi_choice" };
+      return { kind: "choice", answered, total, bars, multi: field.type !== "single_choice" && field.type !== "dropdown" };
     }
     case "yes_no":
       return { kind: "choice", answered, total, multi: false, bars: [{ label: "Yes", n: present.filter((v) => v === "yes").length }, { label: "No", n: present.filter((v) => v === "no").length }] };
@@ -112,10 +113,15 @@ export function summarize(field: FormField, values: (AnswerValue | undefined)[])
     }
     case "file":
     case "signature":
+    case "audio":
       return { kind: "files", answered, total };
+    case "heading":
     case "statement":
+    case "banner":
     case "image_block":
     case "video":
+    case "pdf":
+    case "html":
     case "divider":
       return { kind: "none" };
     case "color": {
@@ -124,7 +130,7 @@ export function summarize(field: FormField, values: (AnswerValue | undefined)[])
       return { kind: "choice", answered, total, multi: false, bars: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([label, n]) => ({ label, n })) };
     }
     default: {
-      const strings = present.map((v) => (typeof v === "object" ? Object.values(v as object).filter(Boolean).join(", ") : String(v)));
+      const strings = present.map((v) => displayAnswer(field, v));
       const avgLength = strings.length ? Math.round(strings.reduce((a, s) => a + s.length, 0) / strings.length) : 0;
       return { kind: "text", answered, total, samples: strings.slice(0, 8), avgLength };
     }

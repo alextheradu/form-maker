@@ -73,6 +73,10 @@ export const env = {
   get slackBotToken() {
     return process.env.SLACK_BOT_TOKEN ?? "";
   },
+  /** Airtable's Web API. Change it for a proxy. */
+  get airtableApiUrl() {
+    return url("AIRTABLE_API_URL", "https://api.airtable.com/v0");
+  },
   get smtp() {
     return { url: process.env.SMTP_URL ?? "", from: process.env.SMTP_FROM ?? "" };
   },

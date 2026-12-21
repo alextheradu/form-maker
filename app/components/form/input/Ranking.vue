@@ -1,51 +1,44 @@
 <script setup lang="ts">
-// Drag (or use the arrow buttons) to put options in order. The answer is every option id, in order.
+// Put options in order by dragging or with the arrow buttons. The answer is every option id, in order.
+import { VueDraggable } from "vue-draggable-plus";
 import type { FormField } from "#shared/forms/types";
+import { FIELD_EDIT } from "../context";
 
 const props = defineProps<{ field: FormField; modelValue: unknown; disabled?: boolean; inputId: string }>();
-const emit = defineEmits<{ "update:modelValue": [unknown] }>();
-const order = computed<string[]>(() => {
-  const ids = (props.field.options ?? []).map((o) => o.id);
-  const v = Array.isArray(props.modelValue) ? (props.modelValue as string[]).filter((x) => ids.includes(x)) : [];
-  return v.length === ids.length ? v : ids;
+const emit = defineEmits<{ "update:modelValue": [string[]] }>();
+const edit = inject(FIELD_EDIT, null);
+const ids = computed(() => (props.field.options ?? []).map((o) => o.id));
+const labelOf = (id: string) => props.field.options?.find((o) => o.id === id)?.label ?? "";
+const ranked = computed(() => Array.isArray(props.modelValue) && props.modelValue.length > 0);
+const order = computed({
+  get: () => {
+    const saved = Array.isArray(props.modelValue) ? (props.modelValue as string[]).filter((x) => ids.value.includes(x)) : [];
+    return saved.length === ids.value.length ? saved : ids.value;
+  },
+  set: (v) => emit("update:modelValue", v),
 });
-const touched = computed(() => Array.isArray(props.modelValue) && props.modelValue.length > 0);
-const label = (id: string) => props.field.options?.find((o) => o.id === id)?.label ?? id;
-function move(from: number, to: number) {
-  if (props.disabled || to < 0 || to >= order.value.length) return;
+function move(from: number, by: number) {
   const next = [...order.value];
-  const [x] = next.splice(from, 1);
-  next.splice(to, 0, x!);
-  emit("update:modelValue", next);
-}
-const dragging = ref<number | null>(null);
-function onDrop(i: number) {
-  if (dragging.value !== null && dragging.value !== i) move(dragging.value, i);
-  dragging.value = null;
+  const [id] = next.splice(from, 1);
+  next.splice(from + by, 0, id!);
+  order.value = next;
 }
 </script>
 
 <template>
-  <div :id="inputId" class="fw-rank" role="list">
-    <div
-      v-for="(id, i) in order"
-      :key="id"
-      class="fw-rank-item"
-      :class="{ dragging: dragging === i }"
-      role="listitem"
-      :draggable="!disabled"
-      @dragstart="dragging = i"
-      @dragend="dragging = null"
-      @dragover.prevent
-      @drop.prevent="onDrop(i)"
-    >
-      <span class="fw-rank-num">{{ i + 1 }}</span>
-      <span class="grow" style="flex: 1">{{ label(id) }}</span>
-      <span class="fw-rank-btns">
-        <button type="button" :disabled="disabled || i === 0" :aria-label="`Move ${label(id)} up`" @click="move(i, i - 1)">↑</button>
-        <button type="button" :disabled="disabled || i === order.length - 1" :aria-label="`Move ${label(id)} down`" @click="move(i, i + 1)">↓</button>
-      </span>
-    </div>
-    <button v-if="!touched && !disabled" type="button" class="fw-link-btn" style="align-self: flex-start; font-size: 0.85em" @click="emit('update:modelValue', order)">Keep this order</button>
+  <div>
+    <VueDraggable :id="inputId" v-model="order" tag="ol" class="fw-rank" :animation="150" :disabled="disabled || !!edit" ghost-class="fw-rank-ghost">
+      <li v-for="(id, i) in order" :key="id" class="fw-choice fw-rank-item">
+        <span class="fw-rank-num" :class="{ on: ranked }">{{ i + 1 }}</span>
+        <InlineText v-if="edit" class="fw-choice-label" plain :model-value="labelOf(id)" placeholder="Option" :autofocus="edit.focusId.value === id" @update:model-value="edit.rename('options', id, $event)" @enter="edit.add('options', id)" @empty-backspace="edit.remove('options', id)" />
+        <span v-else class="fw-choice-label">{{ labelOf(id) }}</span>
+        <span v-if="!edit" class="fw-rank-btns">
+          <button type="button" :disabled="disabled || i === 0" :aria-label="`Move ${labelOf(id)} up`" @click="move(i, -1)"><UIcon name="i-lucide-chevron-up" /></button>
+          <button type="button" :disabled="disabled || i === order.length - 1" :aria-label="`Move ${labelOf(id)} down`" @click="move(i, 1)"><UIcon name="i-lucide-chevron-down" /></button>
+        </span>
+      </li>
+    </VueDraggable>
+    <button v-if="edit" type="button" class="fw-add-option" @click.stop="edit.add('options')"><UIcon name="i-lucide-plus" /> Add option</button>
+    <button v-else-if="!ranked && !disabled" type="button" class="fw-link-btn fw-rank-keep" @click="order = [...order]">Use this order</button>
   </div>
 </template>

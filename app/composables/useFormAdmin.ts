@@ -1,5 +1,5 @@
-// Shared state for every tab of a form's admin pages (/forms/:id/*). The parent page creates it;
-// tabs `useFormAdmin()` it. Tabs just mutate `form.value.*`: deep watchers autosave the draft.
+// The form being worked on, shared by every tab under /forms/:id. Tabs change `form.value` directly;
+// deep watchers save the draft.
 
 import type { InjectionKey, Ref } from "vue";
 import type { FormDefinition, FormSettings, FormRole, MemberRole } from "#shared/forms/types";
@@ -95,7 +95,7 @@ export function createFormAdmin(id: string) {
       } catch (e) {
         for (const k of keys) pending.add(k);
         saveError.value = (e as Error).message;
-        useToast().error(`Couldn't save: ${(e as Error).message}`);
+        notifyError(`Couldn't save: ${(e as Error).message}`);
       } finally {
         saving.value = false;
         inflight = null;
@@ -125,20 +125,24 @@ export function createFormAdmin(id: string) {
 
   async function publish() {
     await flush();
-    const res = await api<{ form: EditorForm; version: { version: number } }>(`/api/forms/${id}/publish`, { method: "POST" });
+    const res = await api<{ form: EditorForm }>(`/api/forms/${id}/publish`, { method: "POST" });
     applyServer(res.form);
-    useToast().success(res.version.version === 1 ? "Published! Your form is live." : `Published version ${res.version.version}`);
+    notifySuccess("Published");
     await load();
   }
 
-  async function discard() {
-    const res = await api<{ form: EditorForm }>(`/api/forms/${id}/discard`, { method: "POST" });
+  /** Swaps in a draft the server just rewrote. */
+  async function replaceDraft(url: string) {
+    await flush();
+    const res = await api<{ form: EditorForm }>(url, { method: "POST" });
     ready = false;
     form.value = structuredClone(res.form);
+    if (data.value) data.value.form = res.form;
     await nextTick();
     ready = true;
-    useToast().success("Went back to the published version");
   }
+  const discard = () => replaceDraft(`/api/forms/${id}/discard`);
+  const restoreVersion = (versionId: string) => replaceDraft(`/api/forms/${id}/versions/${versionId}/restore`);
 
   async function setStatus(status: "open" | "closed" | "archived") {
     await flush();
@@ -164,7 +168,7 @@ export function createFormAdmin(id: string) {
   const publicUrl = computed(() => data.value?.url ?? "");
   const previewUrl = computed(() => (form.value ? `/f/${form.value.slug}?preview=1` : ""));
 
-  return { id, data, form, role, can, saving, saveError, savedAt, problems, load, save, flush, publish, discard, setStatus, changeSlug, applyServer, publicUrl, previewUrl };
+  return { id, data, form, role, can, saving, saveError, savedAt, problems, load, save, flush, publish, discard, restoreVersion, setStatus, changeSlug, applyServer, publicUrl, previewUrl };
 }
 
 export function provideFormAdmin(ctx: FormAdmin) {

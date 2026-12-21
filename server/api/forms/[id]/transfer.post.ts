@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const { email } = await readBody<{ email?: string }>(event);
   const [to] = await db.select().from(users).where(eq(users.email, String(email ?? "").trim().toLowerCase())).limit(1);
   if (!to) throw createError({ statusCode: 404, statusMessage: "They need to sign in here once first" });
-  await db.update(forms).set({ ownerId: to.id }).where(eq(forms.id, form.id));
+  await db.update(forms).set({ ownerId: to.id, folderId: null }).where(eq(forms.id, form.id));
   if (form.ownerId && user.email) {
     await db
       .insert(formMembers)

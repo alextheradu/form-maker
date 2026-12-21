@@ -1,8 +1,10 @@
+import { eq } from "drizzle-orm";
+import { forms } from "../../db/schema";
 import { sanitizeSettings } from "../../../shared/forms/logic";
 import { fromTemplate } from "../../../shared/forms/templates";
 import { presetTheme } from "../../../shared/theme/presets";
 
-type Body = { template?: string; title?: string; description?: string; definition?: unknown; theme?: unknown; themePreset?: string; settings?: Record<string, unknown> };
+type Body = { template?: string; title?: string; description?: string; definition?: unknown; theme?: unknown; themePreset?: string; settings?: Record<string, unknown>; folderId?: string | null };
 
 export default defineEventHandler(async (event) => {
   const user = await requireUser(event);
@@ -17,5 +19,6 @@ export default defineEventHandler(async (event) => {
     theme: body.theme ?? (body.themePreset ? presetTheme(body.themePreset) : undefined),
     settings: { ...seed.settings, ...(body.settings ? sanitizeSettings(body.settings) : {}), passwordHash: null },
   });
+  if (body.folderId && (await ownFolder(user.id, body.folderId))) await db.update(forms).set({ folderId: body.folderId }).where(eq(forms.id, form.id));
   return { id: form.id, slug: form.slug };
 });

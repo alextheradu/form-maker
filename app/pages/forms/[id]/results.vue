@@ -1,0 +1,28 @@
+<script setup lang="ts">
+const admin = useFormAdmin();
+const { form, can } = admin;
+const route = useRoute();
+const TABS = [
+  { key: "submissions", label: "Submissions" },
+  { key: "progress", label: "In progress" },
+  { key: "summary", label: "Summary" },
+  { key: "analytics", label: "Analytics" },
+];
+const tab = computed(() => TABS.find((t) => t.key === route.query.tab)?.key ?? "submissions");
+const blind = computed(() => form.value!.settings.reviewable && form.value!.settings.blindReview && can("reviewer"));
+</script>
+
+<template>
+  <div class="flex h-full flex-col bg-default">
+    <nav class="flex h-11 shrink-0 items-stretch gap-1 border-b border-default px-4" aria-label="Results">
+      <NuxtLink v-for="t in TABS" :key="t.key" :to="{ query: t.key === 'submissions' ? {} : { tab: t.key } }" class="flex items-center border-b-2 px-2.5 text-sm" :class="tab === t.key ? 'border-inverted font-medium text-highlighted' : 'border-transparent text-muted hover:text-default'">{{ t.label }}</NuxtLink>
+      <UButton v-if="blind" :to="`/forms/${admin.id}/review`" size="sm" color="neutral" variant="outline" icon="i-lucide-eye-off" label="Blind review" class="ml-auto self-center" />
+    </nav>
+    <div class="min-h-0 flex-1" :class="(tab === 'summary' || tab === 'analytics') && 'bg-muted'">
+      <ResultsSubmissions v-if="tab === 'submissions'" key="sent" kind="sent" />
+      <ResultsSubmissions v-else-if="tab === 'progress'" key="partial" kind="partial" />
+      <ResultsSummary v-else-if="tab === 'summary'" />
+      <ResultsAnalytics v-else />
+    </div>
+  </div>
+</template>

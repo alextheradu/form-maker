@@ -1,64 +1,25 @@
 <script setup lang="ts">
 definePageMeta({ middleware: "auth" });
 useHead({ title: "My responses" });
-type Row = { id: string; slug: string; title: string; status: string; statusLabel: string; submittedAt: string | null; updatedAt: string; open: boolean };
-const { data, pending, error, refresh } = await useFetch<Row[]>("/api/my", { server: false });
+type Row = { id: string; slug: string; title: string; status: string; statusLabel: string; submittedAt: string | null; updatedAt: string };
+const { data } = await useFetch<Row[]>("/api/my", { server: false });
 </script>
 
 <template>
-  <div class="page page-narrow">
-    <div class="stack stack-sm" style="margin-bottom: 20px">
-      <h1>My responses</h1>
-      <p class="text-2">Forms you've filled in while signed in, and where each one is at.</p>
-    </div>
-    <div v-if="pending || (!data && !error)" class="stack">
-      <div v-for="i in 3" :key="i" class="skeleton" style="height: 58px" />
-    </div>
-    <div v-else-if="error" class="card empty">
-      <h3>Couldn't load your responses</h3>
-      <button class="btn" style="margin-top: 10px" @click="refresh()">Try again</button>
-    </div>
-    <div v-else-if="!data?.length" class="card empty">
-      <h3>Nothing here yet</h3>
-      <p>When you fill in a form while signed in, it shows up here so you can check on it or edit it.</p>
-    </div>
-    <ul v-else class="my-list card">
+  <div class="mx-auto max-w-5xl px-6 pb-16 md:pt-10">
+    <h1 class="text-xl font-semibold text-highlighted">My responses</h1>
+    <p class="mt-1 text-sm text-muted">Forms you've filled in while signed in.</p>
+    <div v-if="!data" class="mt-6 grid gap-2"><USkeleton v-for="i in 4" :key="i" class="h-12" /></div>
+    <UEmpty v-else-if="!data.length" class="mt-6" icon="i-lucide-inbox" title="Nothing here yet" description="Forms you fill in while signed in show up here." />
+    <ul v-else class="mt-6 divide-y divide-default border-y border-default">
       <li v-for="r in data" :key="r.id">
-        <NuxtLink :to="`/f/${r.slug}`" class="my-row">
-          <div class="grow" style="min-width: 0">
-            <div class="ellipsis" style="font-weight: 600">{{ r.title }}</div>
-            <div class="muted small">
-              <template v-if="r.submittedAt">Sent {{ fmtDateTime(r.submittedAt) }}</template>
-              <template v-else>Started {{ timeAgo(r.updatedAt) }}</template>
-              <template v-if="!r.open"> · form closed</template>
-            </div>
-          </div>
-          <UiStatus :value="r.status" :label="r.statusLabel" />
-          <span class="muted" aria-hidden="true">→</span>
+        <NuxtLink :to="`/f/${r.slug}`" class="flex items-center gap-4 py-3 hover:bg-elevated/40">
+          <span class="min-w-0 flex-1 truncate text-sm font-medium text-highlighted">{{ r.title }}</span>
+          <span class="text-sm text-muted">{{ timeAgo(r.submittedAt ?? r.updatedAt) }}</span>
+          <ResultsStatus :value="r.status" :label="r.statusLabel" />
+          <UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed" />
         </NuxtLink>
       </li>
     </ul>
   </div>
 </template>
-
-<style>
-.my-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-}
-.my-list li + li {
-  border-top: 1px solid var(--border);
-}
-.my-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 18px;
-  text-decoration: none;
-}
-.my-row:hover {
-  background: var(--surface-2);
-}
-</style>

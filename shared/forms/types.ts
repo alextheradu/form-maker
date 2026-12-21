@@ -13,6 +13,7 @@ export const FIELD_TYPES = [
   "single_choice",
   "multi_choice",
   "dropdown",
+  "multi_select",
   "yes_no",
   "ranking",
   "matrix",
@@ -23,19 +24,28 @@ export const FIELD_TYPES = [
   "slider",
   "date",
   "time",
+  "datetime",
+  "date_range",
   "color",
   // rich inputs
   "file",
   "signature",
+  "audio",
   "address",
+  "location",
+  "table",
   "github",
   "timezone",
   "availability",
   "hidden",
   // layout (no answer)
+  "heading",
   "statement",
+  "banner",
   "image_block",
   "video",
+  "pdf",
+  "html",
   "divider",
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -77,9 +87,17 @@ export type FieldOption = {
   image?: string;
   /** Quiz points added to `score` when picked. */
   points?: number;
+  /** table columns: what each cell holds. */
+  kind?: TableColumnKind;
+  /** table columns of kind `select`: the choices. */
+  choices?: string[];
 };
 
-export type FieldWidth = "full" | "half" | "third" | "two_thirds";
+export const TABLE_COLUMN_KINDS = ["text", "number", "date", "select", "checkbox"] as const;
+export type TableColumnKind = (typeof TABLE_COLUMN_KINDS)[number];
+
+export const FIELD_WIDTHS = ["full", "three_quarters", "two_thirds", "half", "third", "quarter"] as const;
+export type FieldWidth = (typeof FIELD_WIDTHS)[number];
 export type ChoiceStyle = "list" | "buttons" | "cards" | "pills";
 
 /** Where a field's starting value comes from. Locked prefills can't be changed by the person filling it in. */
@@ -122,7 +140,7 @@ export type FormField = {
 
   /** Choice-ish types, ranking, matrix rows, consent statements. */
   options?: FieldOption[];
-  /** matrix: the columns. */
+  /** matrix, table: the columns. */
   columns?: FieldOption[];
   /** matrix: tick several columns per row. */
   multiPerRow?: boolean;
@@ -159,11 +177,22 @@ export type FormField = {
   /** address: ask for these parts. */
   addressParts?: { line2?: boolean; state?: boolean; postal?: boolean; country?: boolean };
 
-  /** image_block / video: the media URL. */
+  /** consent without options: a switch instead of a checkbox. */
+  toggle?: boolean;
+
+  /** image_block / video / pdf: the media URL. */
   src?: string;
   alt?: string;
-  /** statement: visual size. */
+  /** heading, statement: visual size. */
   size?: "sm" | "md" | "lg" | "xl";
+  /** heading, statement, image: horizontal alignment. */
+  align?: "left" | "center" | "right";
+  /** banner: its color and icon. */
+  tone?: "info" | "success" | "warning" | "error";
+  /** html: markup shown in a sandboxed frame. */
+  html?: string;
+  /** html, pdf: frame height in px. */
+  height?: number;
 
   prefill?: Prefill;
   showIf?: Rule;
@@ -185,6 +214,8 @@ export type Jump = Rule & { to: string };
 
 export type FormPage = {
   id: string;
+  /** review: lists the answers so far so they can be checked before submitting. Has no fields. */
+  kind?: "form" | "review";
   title?: string;
   description?: string;
   fields: FormField[];
@@ -250,6 +281,13 @@ export type AddressValue = {
 export type MatrixValue = Record<string, string | string[]>;
 /** file answer: uploaded file ids. */
 export type FileRef = { id: string; name: string; size: number; mime: string };
+
+/** date_range answer, both YYYY-MM-DD. */
+export type DateRangeValue = { start: string; end: string };
+/** location answer. */
+export type LocationValue = { lat: number; lng: number };
+/** table answer: one record per row, column id -> cell text ("yes" for a ticked checkbox). */
+export type TableValue = { rows: Record<string, string>[] };
 
 export const OTHER_PREFIX = "other:";
 
@@ -426,6 +464,8 @@ export type ResponseMeta = {
   endingId?: string;
   variables?: Record<string, number | string>;
   embedded?: boolean;
+  /** Airtable record made for this response, by integration id. */
+  airtable?: Record<string, string>;
 };
 
 export const FORM_STATUSES = ["draft", "open", "closed", "archived"] as const;
@@ -436,12 +476,6 @@ export type MemberRole = (typeof MEMBER_ROLES)[number];
 /** owner > editor > reviewer > viewer. */
 export type FormRole = "owner" | MemberRole;
 export const ROLE_RANK: Record<FormRole, number> = { viewer: 1, reviewer: 2, editor: 3, owner: 4 };
-export const ROLE_LABEL: Record<FormRole, string> = {
-  owner: "Owner",
-  editor: "Editor: builds the form and decides responses",
-  reviewer: "Reviewer: reads, scores and decides responses",
-  viewer: "Viewer: reads responses",
-};
 
 /** The person filling it in, as the form sees them. */
 export type Respondent = {
