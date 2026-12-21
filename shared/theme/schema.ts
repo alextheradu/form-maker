@@ -93,8 +93,12 @@ export type Theme = {
     title: string;
     /** Title bar background (window-like chromes). */
     barColor: string;
+    /** Makes the title bar a top-to-bottom gradient ending here. Empty for a flat bar. */
+    barColorEnd: string;
     barText: string;
   };
+  /** The form title and description. A band is a colored strip across the top of the card that also holds the logo. */
+  header: { style: "plain" | "band"; color: string; text: string; texture: "none" | "stripes" | "grid" | "dots" };
   progress: { kind: "bar" | "steps" | "fraction" | "dots" | "none"; position: "top" | "card" | "bottom" };
   branding: {
     logo: string;
@@ -170,7 +174,8 @@ export const DEFAULT_THEME: Theme = {
   },
   inputs: { style: "outlined", size: "md", choiceStyle: "list" },
   buttons: { style: "filled", align: "left", shadow: "none", uppercase: false },
-  chrome: { kind: "none", title: "", barColor: "#2d2d2d", barText: "#ffffff" },
+  chrome: { kind: "none", title: "", barColor: "#2d2d2d", barColorEnd: "", barText: "#ffffff" },
+  header: { style: "plain", color: "#f4f4f5", text: "#18181b", texture: "none" },
   progress: { kind: "bar", position: "top" },
   branding: { logo: "", logoHeight: 40, logoPosition: "top-left", cover: "", coverHeight: 160, hideBadge: false },
   customCss: "",
@@ -261,6 +266,7 @@ export function sanitizeTheme(raw: unknown, base: Theme = DEFAULT_THEME): Theme 
   const I = r.inputs ?? {};
   const Bt = r.buttons ?? {};
   const Ch = r.chrome ?? {};
+  const H = r.header ?? {};
   const P = r.progress ?? {};
   const Br = r.branding ?? {};
   const g = (B.gradient ?? {}) as Record<string, unknown>;
@@ -374,7 +380,14 @@ export function sanitizeTheme(raw: unknown, base: Theme = DEFAULT_THEME): Theme 
       kind: one(Ch.kind, ["none", "window", "window-retro", "terminal", "browser", "paper", "sticker"] as const, b.chrome.kind),
       title: text(Ch.title, 80, b.chrome.title),
       barColor: color(Ch.barColor, b.chrome.barColor),
+      barColorEnd: isColor(Ch.barColorEnd) ? Ch.barColorEnd.trim() : Ch.barColorEnd === "" ? "" : b.chrome.barColorEnd,
       barText: color(Ch.barText, b.chrome.barText),
+    },
+    header: {
+      style: one(H.style, ["plain", "band"] as const, b.header.style),
+      color: color(H.color, b.header.color),
+      text: color(H.text, b.header.text),
+      texture: one(H.texture, ["none", "stripes", "grid", "dots"] as const, b.header.texture),
     },
     progress: {
       kind: one(P.kind, ["bar", "steps", "fraction", "dots", "none"] as const, b.progress.kind),

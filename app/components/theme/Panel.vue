@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { FONT_CHOICES, type Theme } from "#shared/theme/schema";
+import { headerOf } from "#shared/theme/css";
 import { PRESETS } from "#shared/theme/presets";
 
 const theme = defineModel<Theme>({ required: true });
@@ -70,11 +71,16 @@ const BACKGROUNDS = [
   { label: "Animated", value: "animated" },
 ] as const;
 const pick = <T extends string>(...pairs: [T, string][]) => pairs.map(([value, label]) => ({ value, label }));
+const BANDS = pick(["plain", "Plain"], ["band", "Color band"]);
+const TEXTURES = pick(["none", "None"], ["stripes", "Stripes"], ["grid", "Grid"], ["dots", "Dots"]);
 const fonts = computed(() => [...new Set([theme.value.typography.headingFont, theme.value.typography.bodyFont, ...theme.value.typography.customFonts.map((f) => f.family), ...FONT_CHOICES])]);
 const media = (get: () => string, set: (v: string) => void) => computed({ get: () => get() || undefined, set: (v) => set(v ?? "") });
 const bgImage = media(() => theme.value.background.image.url, (v) => (theme.value.background.image.url = v));
 const logo = media(() => theme.value.branding.logo, (v) => (theme.value.branding.logo = v));
 const cover = media(() => theme.value.branding.cover, (v) => (theme.value.branding.cover = v));
+
+const header = computed(() => headerOf(theme.value));
+const setHeader = (patch: Partial<Theme["header"]>) => (theme.value.header = { ...header.value, ...patch });
 
 const fontPicker = useTemplateRef("fontPicker");
 async function uploadFont(file: File | undefined) {
@@ -179,6 +185,15 @@ async function uploadFont(file: File | undefined) {
       </div>
     </PanelSection>
 
+    <PanelSection v-if="theme.layout.mode !== 'focus' && theme.layout.mode !== 'chat'" title="Title" collapsed>
+      <UFormField label="Style"><USelect :model-value="header.style" :items="BANDS" @update:model-value="setHeader({ style: $event })" /></UFormField>
+      <template v-if="header.style === 'band'">
+        <PanelColor label="Band" :model-value="header.color" @update:model-value="setHeader({ color: $event })" />
+        <PanelColor label="Text" :model-value="header.text" @update:model-value="setHeader({ text: $event })" />
+        <UFormField label="Texture"><USelect :model-value="header.texture" :items="TEXTURES" @update:model-value="setHeader({ texture: $event })" /></UFormField>
+      </template>
+    </PanelSection>
+
     <PanelSection title="Fields and buttons" collapsed>
       <div class="grid grid-cols-2 gap-3">
         <UFormField label="Field style"><USelect v-model="theme.inputs.style" :items="pick(['outlined', 'Outlined'], ['filled', 'Filled'], ['underlined', 'Underlined'], ['soft', 'Soft'])" /></UFormField>
@@ -205,6 +220,8 @@ async function uploadFont(file: File | undefined) {
       <template v-if="['window', 'window-retro', 'terminal', 'browser'].includes(theme.chrome.kind)">
         <UFormField label="Title bar text"><UInput v-model="theme.chrome.title" :placeholder="formTitle" /></UFormField>
         <PanelColor v-model="theme.chrome.barColor" label="Title bar" />
+        <PanelToggle label="Gradient" :model-value="!!theme.chrome.barColorEnd" @update:model-value="theme.chrome.barColorEnd = $event ? '#000000' : ''" />
+        <PanelColor v-if="theme.chrome.barColorEnd" v-model="theme.chrome.barColorEnd" label="Fades to" />
         <PanelColor v-model="theme.chrome.barText" label="Title bar text" />
       </template>
     </PanelSection>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formPrompt } from "#shared/ai/form";
 import { TEMPLATES } from "#shared/forms/templates";
 
 const open = defineModel<boolean>("open", { default: false });
@@ -7,8 +8,10 @@ const { meta } = useMeta();
 const step = ref<"start" | "templates" | "ai">("start");
 const busy = ref<string | null>(null);
 const description = ref("");
+const where = ref<"here" | "own">("here");
+const reply = ref("");
 const error = ref<string | null>(null);
-watch(open, (v) => v && ((step.value = "start"), (error.value = null)));
+watch(open, (v) => v && ((step.value = "start"), (error.value = null), meta.value && !meta.value.ai && (where.value = "own")));
 
 const templates = TEMPLATES.filter((t) => t.key !== "blank");
 async function create(template: string) {
@@ -24,7 +27,7 @@ async function write() {
   busy.value = "ai";
   error.value = null;
   try {
-    const { id } = await api<{ id: string }>("/api/ai/form", { method: "POST", toast: false, body: { prompt: description.value } });
+    const { id } = await api<{ id: string }>("/api/ai/form", { method: "POST", toast: false, body: where.value === "own" ? { reply: reply.value } : { prompt: description.value } });
     await navigateTo(`/forms/${id}/edit`);
   } catch (e) {
     error.value = (e as Error).message;
@@ -56,15 +59,17 @@ const choose = (key: (typeof START)[number]["key"]) => (key === "blank" ? create
           <span><span class="block text-sm font-medium text-highlighted">{{ t.label }}</span><span class="text-xs text-muted">{{ t.description }}</span></span>
         </button>
       </div>
-      <form v-else class="grid gap-4" @submit.prevent="write">
-        <UAlert v-if="meta && !meta.ai" color="warning" variant="subtle" title="AI isn't set up on this server" description="An admin needs to add an AI_API_KEY." />
+      <form v-else class="grid gap-4" @submit.prevent>
+        <UTabs v-model="where" :content="false" size="sm" :items="[{ label: 'Write it here', value: 'here' }, { label: 'Use your own AI', value: 'own' }]" />
+        <UAlert v-if="where === 'here' && meta && !meta.ai" color="warning" variant="subtle" title="AI isn't set up on this server" description="Use your own AI instead, or ask an admin to add an AI_API_KEY." />
         <UFormField label="What's the form for?"><UTextarea v-model="description" autofocus :rows="5" placeholder="Sign-up for a weekend game jam: name, email, age, experience level, whether they need a travel grant and dietary needs" /></UFormField>
+        <OwnAgent v-if="where === 'own'" v-model="reply" :prompt="formPrompt(description)" />
         <UAlert v-if="error" color="error" variant="subtle" :title="error" />
       </form>
     </template>
     <template v-if="step !== 'start'" #footer>
       <UButton color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="Back" :disabled="!!busy" @click="step = 'start'" />
-      <UButton v-if="step === 'ai'" :label="busy ? 'Writing your form' : 'Create form'" :loading="busy === 'ai'" :disabled="!description.trim() || !meta?.ai" @click="write" />
+      <UButton v-if="step === 'ai'" :label="busy ? 'Writing your form' : 'Create form'" :loading="busy === 'ai'" :disabled="where === 'own' ? !reply.trim() : !description.trim() || !meta?.ai" @click="write" />
     </template>
   </UModal>
 </template>

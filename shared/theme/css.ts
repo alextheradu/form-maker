@@ -1,7 +1,8 @@
 // Turns a Theme into what the renderer needs: CSS variables, classes, background CSS, font loading
 // and scoped custom CSS. Pure, so the builder preview and the live form look identical.
 
-import { HOSTED_FONTS, isGoogleFont, type Theme } from "./schema";
+import { isDark, over, toHex } from "./contrast";
+import { DEFAULT_THEME, HOSTED_FONTS, isGoogleFont, type Theme } from "./schema";
 
 /** Where fonts and Hack Club assets load from. Configurable (NUXT_PUBLIC_FONTS_URL, NUXT_PUBLIC_HACKCLUB_ASSETS_URL). */
 export type AssetSources = { fonts: string; hackclubAssets: string };
@@ -22,6 +23,12 @@ const SHADOWS: Record<Theme["shape"]["cardShadow"], string> = {
   hard: "6px 6px 0 0 var(--fw-text)",
   glow: "0 0 0 1px color-mix(in srgb, var(--fw-primary) 40%, transparent), 0 0 40px -4px color-mix(in srgb, var(--fw-primary) 55%, transparent)",
 };
+
+/** Themes saved before title bands existed don't have one. */
+export const headerOf = (t: Theme): Theme["header"] => t.header ?? DEFAULT_THEME.header;
+
+/** Classic OS title bars fade out to the right unless the theme says what to. */
+export const barEnd = (t: Theme) => t.chrome.barColorEnd || (t.chrome.kind === "window-retro" ? toHex(over("#ffffff73", over(t.chrome.barColor, [255, 255, 255]))) : t.chrome.barColor);
 
 const DENSITY = { compact: 0.7, comfortable: 1, spacious: 1.35 } as const;
 const INPUT_SIZE = { sm: 0.8, md: 1, lg: 1.2 } as const;
@@ -71,6 +78,11 @@ export function themeVars(t: Theme): Record<string, string> {
     "--fw-input-scale": String(INPUT_SIZE[t.inputs.size]),
     "--fw-split-width": `${t.layout.splitWidth}%`,
     "--fw-bar-bg": t.chrome.barColor,
+    "--fw-bar-end": barEnd(t),
+    // The "Made with" link sits outside the card, on the background.
+    "--fw-badge": ["classic", "chat", "focus", "minimal"].includes(t.layout.mode) ? (isDark(over(t.background.color, [255, 255, 255])) ? "#ffffffb0" : "#000000a0") : t.colors.muted,
+    "--fw-band-bg": headerOf(t).color,
+    "--fw-band-text": headerOf(t).text,
     "--fw-bar-text": t.chrome.barText,
     "--fw-cover-height": `${t.branding.coverHeight}px`,
     "--fw-logo-height": `${t.branding.logoHeight}px`,
@@ -97,6 +109,7 @@ export function themeClasses(t: Theme): string[] {
     `fw-buttons-shadow-${t.buttons.shadow}`,
     t.buttons.uppercase ? "fw-buttons-upper" : "",
     `fw-chrome-${t.chrome.kind}`,
+    headerOf(t).style === "band" ? `fw-band fw-band-${headerOf(t).texture}` : "",
     `fw-progress-${t.progress.kind}`,
     `fw-scheme-${t.colorScheme}`,
     `fw-transition-${t.layout.transition}`,

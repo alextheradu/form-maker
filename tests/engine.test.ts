@@ -12,6 +12,10 @@ import { displayAnswer } from "../shared/forms/fields";
 import { fromTemplate } from "../shared/forms/templates";
 import { DEFAULT_THEME, sanitizeTheme, sanitizeCss } from "../shared/theme/schema";
 import { scopeCss, themeVars } from "../shared/theme/css";
+import { asTheme, themePrompt } from "../shared/ai/theme";
+import { readReply } from "../shared/ai/schema";
+import { contrast, over } from "../shared/theme/contrast";
+import { tidyCss, tidyTheme } from "../shared/theme/tidy";
 import { PRESETS } from "../shared/theme/presets";
 import { renderMarkdown, stripMarkdown } from "../shared/forms/markdown";
 import type { FormField, Respondent } from "../shared/forms/types";
@@ -282,4 +286,47 @@ test("calendar feeds: time zones, repeats, exceptions, free and all-day events",
   ].join("\r\n");
   const busy = busyTimes(feed, Date.parse("2026-01-01"), Date.parse("2026-02-01"), "America/New_York").map((b) => `${new Date(b.start).toISOString().slice(5, 16)} ${(b.end - b.start) / 60000}`);
   assert.deepEqual(busy, ["01-05T14:00 30", "01-07T16:00 30", "01-08T14:00 30", "01-09T05:00 1440"]);
+});
+
+test("AI themes: broken CSS is dropped, text stays readable, good themes are left alone", () => {
+  // What the designer once wrote for a real form.
+  const css = `.fw-chrome-bar{background:linear-gradient(180deg,#525252 0%,#000 100%);border-bottom:2px solid #797979;}
+.fw-card{box-shadow:inset 0 0 10px #0000006d,0 0 12px #000;}
+.fw-header{background:repeating-linear-gradient(0deg,#d7d7d7 0,#9f9f9f 7px);margin:-28px -28px 16px;padding:16px 28px;border-bottom:12px solid #dedede;}
+.fw-title,.fw-description{text-shadow:1px 1px 5px #000;}
+.fw-label{font-weight:700;}
+.fw-input:focus{outline:none;border-color:#000;box-shadow:0 0 0 1px #000;}
+.fw-btn{background:linear-gradient(180deg,#f2f2f2 0%,#ddd 56%);color:#000;position:absolute}
+.fw-btn-primary{background:#111;color:#222}
+.fw-choice[data-selected]{background:#000}
+.fw-root::before{content:"";position:fixed;inset:0;background:#000}
+@media (max-width:600px){.fw-title{font-size:99px;font-style:italic}}
+.fw-card{background:url(data:image/png;base64,AA==)}`;
+  const light = sanitizeTheme({ colors: { card: "#ffffff", text: "#000000" }, layout: { mode: "classic" }, chrome: { kind: "window", barText: "#ffffff" } });
+  const out = tidyCss(css, light);
+  assert.ok(!/margin|padding|position|inset|text-shadow|fw-header|fw-root|data:|font-size/.test(out), out);
+  assert.match(out, /box-shadow: 0 0 12px #000;/);
+  assert.match(out, /\.fw-chrome-bar \{\n {2}background: linear-gradient\(180deg,#525252 0%,#000 100%\);\n {2}border-bottom/);
+  assert.match(out, /\.fw-btn \{[^}]*color: #000/);
+  assert.match(out, /\.fw-btn-primary \{[^}]*color: #[89a-f]/);
+  assert.ok(!out.includes("data-selected"));
+  assert.match(out, /@media \(max-width:600px\) \{\n\.fw-title \{\n {2}font-style: italic;/);
+
+  const bad = tidyTheme(sanitizeTheme({ layout: { mode: "minimal" }, colors: { text: "#777777", primary: "#ffee00", onPrimary: "#ffffff", inputBg: "#222222", inputText: "#333333" }, background: { type: "image", image: { url: "https://x.y/z.png" } }, header: { style: "band", color: "#000000", text: "#111111" } }));
+  assert.ok(bad.background.overlay.opacity >= 0.6);
+  const c = (a: string, b: string) => contrast(over(a, [0, 0, 0]), over(b, [0, 0, 0]));
+  assert.ok(c(bad.colors.onPrimary, bad.colors.primary) >= 3.5 && c(bad.colors.inputText, bad.colors.inputBg) >= 4.5 && c(bad.header.text, bad.header.color) >= 4.5);
+  assert.deepEqual(sanitizeTheme(bad), bad);
+  for (const p of PRESETS) assert.equal(tidyTheme(p.theme).colors.primary, p.theme.colors.primary, p.key);
+});
+
+test("replies from someone's own AI", () => {
+  const theme = '{"layout":{"mode":"classic"},"colors":{"text":"#111111",},}';
+  for (const reply of [theme, `Sure! Here you go:\n\`\`\`json\n${theme}\n\`\`\`\nWant it {darker}?`, `Here: ${theme}`, theme.replace(/"/g, "\u201d")]) assert.ok(asTheme(readReply(reply)), reply);
+  assert.ok(asTheme(readReply('{"theme":{"layout":{},"colors":{}}}')));
+  assert.equal(asTheme(readReply('{"pages":[]}')), null);
+  assert.equal(readReply("I can't open that repository."), null);
+  const prompt = themePrompt({ repo: "hackclub/disposition", prompt: "Match it" });
+  assert.match(prompt, /https:\/\/github\.com\/hackclub\/disposition/);
+  assert.match(prompt, /REQUEST: Match it/);
 });

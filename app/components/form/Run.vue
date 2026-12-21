@@ -338,11 +338,11 @@ const answerText = (f: FormField) => (empty(answers.value[f.id]) ? "Skipped" : d
 
         <section v-else :key="theme.layout.mode === 'chat' ? 'chat' : (stops[index] ?? 'empty')" :class="oneByOne ? `fw-${theme.layout.mode}` : 'fw-page'">
           <template v-if="isFirst">
-            <slot name="banner" />
             <header v-if="!oneByOne && !def.welcome?.enabled" class="fw-header">
               <h1 class="fw-title">{{ form.title }}</h1>
               <div v-if="form.description" class="fw-description fw-md" v-html="renderMarkdown(pipe(form.description))" />
             </header>
+            <slot name="banner" />
           </template>
           <Progress v-if="showProgress && theme.progress.position === 'card'" :kind="theme.progress.kind" :now="index" :total="stops.length" />
 
