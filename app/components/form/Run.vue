@@ -138,10 +138,7 @@ watch(
     else if (v.kind === "page") {
       stage.value = "form";
       pageId.value = v.pageId;
-    } else {
-      stage.value = "done";
-      result.value = staticEnding(v.endingId);
-    }
+    } else stage.value = "done";
   },
   { immediate: true, deep: true },
 );
@@ -272,6 +269,8 @@ function back() {
   else if (def.value.welcome?.enabled) stage.value = "welcome";
   scrollToTop();
 }
+/** Static previews of an ending follow edits to it live. */
+const shown = computed<EndingResult | null>(() => (isStatic.value && props.view?.kind === "ending" ? staticEnding(props.view.endingId) : result.value));
 const canGoBack = computed(() => props.form.settings.allowBack && (stepMode.value ? flatIdx.value > 0 : history.value.length > 0));
 
 function start() {
@@ -535,13 +534,13 @@ function answerText(f: FormField) {
   return displayAnswer(f, v, files);
 }
 
-const panelImage = computed(() => (stage.value === "welcome" ? def.value.welcome?.image : stage.value === "done" ? result.value?.image : (stepMode.value ? curItem.value?.page.image : step.value?.page.image)) ?? null);
+const panelImage = computed(() => (stage.value === "welcome" ? def.value.welcome?.image : stage.value === "done" ? shown.value?.image : (stepMode.value ? curItem.value?.page.image : step.value?.page.image)) ?? null);
 const panelCaption = computed(() => (stage.value === "welcome" ? null : props.form.title));
 const nextLabel = computed(() => {
   if (stepMode.value) return onLastStep.value ? labels.value.submit : (curItem.value?.page.nextLabel && curItem.value && flat.value[flatIdx.value + 1]?.page.id !== curItem.value.page.id ? curItem.value.page.nextLabel : "OK");
   return isLastPage.value ? (props.editing ? "Save changes" : labels.value.submit) : (step.value?.page.nextLabel ?? labels.value.next);
 });
-const transitionName = computed(() => (theme.value.layout.transition === "none" ? "" : "fw-step"));
+const transitionName = computed(() => (theme.value.layout.transition === "none" || isStatic.value ? "" : "fw-step"));
 const firstStep = computed(() => (stepMode.value ? flatIdx.value === 0 : stepIdx.value <= 0));
 </script>
 
@@ -575,16 +574,16 @@ const firstStep = computed(() => (stepMode.value ? flatIdx.value === 0 : stepIdx
         </section>
 
         <!-- ending -->
-        <section v-else-if="stage === 'done' && result" key="done" class="fw-ending">
-          <img v-if="result.image && theme.layout.mode !== 'split'" class="fw-ending-image" :src="result.image" alt="" />
+        <section v-else-if="stage === 'done' && shown" key="done" class="fw-ending">
+          <img v-if="shown.image && theme.layout.mode !== 'split'" class="fw-ending-image" :src="shown.image" alt="" />
           <div v-else class="fw-ending-icon" aria-hidden="true">✓</div>
-          <h1 class="fw-ending-title">{{ result.title }}</h1>
-          <div v-if="result.html" class="fw-ending-body fw-md" v-html="result.html" />
-          <div v-if="result.score" class="fw-score">
-            <b>{{ result.score.score }}</b><span>/ {{ result.score.max }}</span>
+          <h1 class="fw-ending-title">{{ shown.title }}</h1>
+          <div v-if="shown.html" class="fw-ending-body fw-md" v-html="shown.html" />
+          <div v-if="shown.score" class="fw-score">
+            <b>{{ shown.score.score }}</b><span>/ {{ shown.score.max }}</span>
           </div>
           <div class="fw-ending-actions">
-            <a v-if="result.buttonUrl" class="fw-btn fw-btn-primary" :href="result.buttonUrl" target="_blank" rel="noopener">{{ result.buttonLabel || "Continue" }}</a>
+            <a v-if="shown.buttonUrl" class="fw-btn fw-btn-primary" :href="shown.buttonUrl" target="_blank" rel="noopener">{{ shown.buttonLabel || "Continue" }}</a>
             <slot name="ending-actions" />
           </div>
           <p v-if="redirectIn !== null" class="fw-description" style="margin-top: 16px">Taking you onward in {{ redirectIn }}…</p>

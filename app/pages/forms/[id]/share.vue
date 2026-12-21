@@ -86,7 +86,7 @@ function escapeHtml(s: string) {
 </script>
 
 <template>
-  <div v-if="form && data" class="page share stack-lg">
+  <div v-if="form && data" class="page share stack stack-lg">
     <div v-if="!form.published" class="panel row" style="background: #fff7e0; border-color: #f3d27a">
       <span class="grow">This form isn't published yet, so the link shows “not published” to everyone else. Publish it from the top right when you're ready.</span>
     </div>

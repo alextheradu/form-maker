@@ -176,7 +176,7 @@ const notice = computed(() => {
     <div class="fw-status-card">
       <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
         <span class="fw-status-pill" :data-status="data.sent.status">{{ data.sent.statusLabel }}</span>
-        <span v-if="data.sent.submittedAt" class="fw-description" style="margin: 0; font-size: 0.88em">Sent {{ new Date(data.sent.submittedAt).toLocaleString() }}</span>
+        <ClientOnly><span v-if="data.sent.submittedAt" class="fw-description" style="margin: 0; font-size: 0.88em">Sent {{ new Date(data.sent.submittedAt).toLocaleString() }}</span></ClientOnly>
       </div>
       <p style="margin: 10px 0 0">
         <template v-if="!data.form.settings.reviewable">{{ data.form.settings.confirmation }}</template>

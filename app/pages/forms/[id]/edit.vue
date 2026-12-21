@@ -54,7 +54,19 @@ const view = computed(() => {
   return { kind: "page" as const, pageId: selPage.value?.id ?? def.value.pages[0]!.id };
 });
 // Endings are rendered once per view, so remount when the selected ending's content changes.
-const canvasKey = computed(() => (selEnding.value ? `e-${JSON.stringify(selEnding.value)}` : "run"));
+// Choice inputs fix their option order when they mount, so remount when the selected field's options change.
+const canvasKey = computed(() => (selEnding.value ? `e-${JSON.stringify(selEnding.value)}` : `run-${(selField.value?.options ?? []).map((o) => o.id).join(".")}`));
+// Bring the selection into view in the outline and on the canvas.
+watch(
+  () => (sel.value as { id?: string }).id,
+  () =>
+    nextTick(() => {
+      setTimeout(() => {
+        document.querySelector(".b-outline .b-item.active, .b-outline .b-page-head.active")?.scrollIntoView({ block: "nearest" });
+        document.querySelector(".b-device .fw-selected")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }, 350);
+    }),
+);
 const dismissed = ref<Set<string>>(new Set());
 const shownProblems = computed(() => problems.value.filter((p) => !dismissed.value.has(p)));
 

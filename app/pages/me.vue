@@ -2,7 +2,7 @@
 definePageMeta({ middleware: "auth" });
 useHead({ title: "My responses" });
 type Row = { id: string; slug: string; title: string; status: string; statusLabel: string; submittedAt: string | null; updatedAt: string; open: boolean };
-const { data, pending, error, refresh } = await useFetch<Row[]>("/api/my", { headers: useRequestHeaders(["cookie"]) as HeadersInit });
+const { data, pending, error, refresh } = await useFetch<Row[]>("/api/my", { server: false });
 </script>
 
 <template>
@@ -11,7 +11,7 @@ const { data, pending, error, refresh } = await useFetch<Row[]>("/api/my", { hea
       <h1>My responses</h1>
       <p class="text-2">Forms you've filled in while signed in, and where each one is at.</p>
     </div>
-    <div v-if="pending" class="stack">
+    <div v-if="pending || (!data && !error)" class="stack">
       <div v-for="i in 3" :key="i" class="skeleton" style="height: 58px" />
     </div>
     <div v-else-if="error" class="card empty">

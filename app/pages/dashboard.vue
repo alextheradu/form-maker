@@ -26,7 +26,7 @@ type FormRow = {
 const { me } = useMe();
 const { meta, load: loadMeta } = useMeta();
 await loadMeta().catch(() => null);
-const { data, pending, error, refresh } = await useFetch<{ canCreate: boolean; forms: FormRow[] }>("/api/forms", { headers: useRequestHeaders(["cookie"]) as HeadersInit });
+const { data, pending, error, refresh } = await useFetch<{ canCreate: boolean; forms: FormRow[] }>("/api/forms", { server: false });
 
 const q = ref("");
 const filter = ref<"all" | "live" | "drafts" | "archived" | "shared">("all");
@@ -196,7 +196,7 @@ const AI_IDEAS = [
       <input v-model="q" class="input dash-search" type="search" placeholder="Search forms" aria-label="Search forms" />
     </div>
 
-    <div v-if="pending" class="form-grid">
+    <div v-if="pending || (!data && !error)" class="form-grid">
       <div v-for="i in 6" :key="i" class="skeleton" style="height: 236px; border-radius: 14px" />
     </div>
     <div v-else-if="error" class="card empty">

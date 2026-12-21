@@ -211,7 +211,7 @@ const needsSignIn = computed(() => s.value.access === "signed_in" || s.value.ver
     <nav class="st-nav" aria-label="Settings sections">
       <a v-for="[id, label] in SECTIONS" :key="id" :href="`#${id}`">{{ label }}</a>
     </nav>
-    <div class="st-body stack-lg">
+    <div class="st-body stack stack-lg">
       <p v-if="!can('editor')" class="panel muted">You can view these settings; editors can change them.</p>
       <fieldset :disabled="!can('editor')" class="st-fieldset stack-lg">
         <!-- access -->
@@ -520,6 +520,9 @@ const needsSignIn = computed(() => s.value.access === "signed_in" || s.value.ver
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+.settings .field > .seg {
+  align-self: flex-start;
 }
 .msg {
   display: flex;

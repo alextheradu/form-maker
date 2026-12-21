@@ -9,20 +9,24 @@ const props = defineProps<{ field: FormField; modelValue: unknown; multi: boolea
 const emit = defineEmits<{ "update:modelValue": [unknown]; picked: [] }>();
 const run = inject(RUN)!;
 
-// Stable shuffle per mount when randomize is on (Other stays last).
-const order = ref<string[]>([]);
+// Randomized order is fixed once per visit (so options don't jump around); options added or removed
+// later (in the builder) still show up. Without randomize, the field's own order is used as is.
+const shuffled = ref<string[]>([]);
 onMounted(() => {
+  if (!props.field.randomize) return;
   const ids = (props.field.options ?? []).map((o) => o.id);
-  if (props.field.randomize) for (let i = ids.length - 1; i > 0; i--) {
+  for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [ids[i], ids[j]] = [ids[j]!, ids[i]!];
   }
-  order.value = ids;
+  shuffled.value = ids;
 });
 const options = computed(() => {
   const opts = props.field.options ?? [];
-  if (!order.value.length) return opts;
-  return order.value.map((id) => opts.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o);
+  if (!props.field.randomize || !shuffled.value.length) return opts;
+  const byId = new Map(opts.map((o) => [o.id, o]));
+  const ordered = shuffled.value.map((id) => byId.get(id)).filter((o): o is NonNullable<typeof o> => !!o);
+  return [...ordered, ...opts.filter((o) => !shuffled.value.includes(o.id))];
 });
 const selected = computed<string[]>(() => (props.multi ? (Array.isArray(props.modelValue) ? (props.modelValue as string[]) : []) : typeof props.modelValue === "string" && props.modelValue ? [props.modelValue] : []));
 const otherValue = computed(() => selected.value.find((v) => v.startsWith(OTHER_PREFIX)));

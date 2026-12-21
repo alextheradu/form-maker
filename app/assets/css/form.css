@@ -1913,3 +1913,36 @@ select.fw-input {
 .fw-buttons-ghost a.fw-btn-primary {
   color: var(--fw-primary);
 }
+
+/* ---------- small screens ---------- */
+@media (max-width: 640px) {
+  .fw-stage {
+    padding: 12px 10px 32px;
+  }
+  .fw-card-inner {
+    padding: min(var(--fw-card-padding), 22px);
+  }
+  .fw-layout-split .fw-stage {
+    flex-direction: column;
+  }
+  .fw-split-panel,
+  .fw-contained .fw-split-panel {
+    position: relative;
+    flex: 0 0 auto;
+    height: 160px;
+    min-height: 0;
+    padding: 20px;
+  }
+  .fw-split-right .fw-split-panel {
+    order: 0;
+  }
+  .fw-split-panel-caption {
+    font-size: calc(var(--fw-base-size) * 1.25);
+  }
+  .fw-layout-split .fw-split-main {
+    padding: 24px 16px;
+  }
+  .fw-layout-focus .fw-label {
+    font-size: calc(var(--fw-base-size) * 1.25);
+  }
+}

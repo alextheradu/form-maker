@@ -6,7 +6,7 @@ definePageMeta({ middleware: "auth" });
 useHead({ title: "Themes" });
 
 type Saved = { id: string; name: string; theme: Theme; source: { ai?: boolean; from?: string[]; prompt?: string; [k: string]: unknown }; createdAt: string; updatedAt: string };
-const { data, pending, error, refresh } = await useFetch<Saved[]>("/api/themes", { headers: useRequestHeaders(["cookie"]) as HeadersInit });
+const { data, pending, error, refresh } = await useFetch<Saved[]>("/api/themes", { server: false });
 const designerOpen = ref(false);
 const { confirm } = useConfirm();
 
@@ -78,7 +78,7 @@ async function importTheme(e: Event) {
 
     <section class="stack" style="margin-bottom: 36px">
       <h2>Your themes</h2>
-      <div v-if="pending" class="theme-grid">
+      <div v-if="pending || (!data && !error)" class="theme-grid">
         <div v-for="i in 3" :key="i" class="skeleton" style="height: 230px; border-radius: 14px" />
       </div>
       <div v-else-if="error" class="card empty">
