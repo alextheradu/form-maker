@@ -3,10 +3,10 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 import { responseEvents, responses, type Response } from "../../../db/schema";
-import { allFields, interpolate, maxQuizScore, pickEnding, prefillAnswers, validateAnswers } from "../../../../shared/forms/logic";
+import { allFields, interpolate, maxQuizScore, pickEnding, prefillAnswers, validateAnswers, withoutPasswords } from "../../../../shared/forms/logic";
 import { isUpload } from "../../../../shared/forms/fields";
 import { renderMarkdown } from "../../../../shared/forms/markdown";
-import type { Answers, ResponseMeta, ResponseSnapshot } from "../../../../shared/forms/types";
+import type { Answers, ResponseMeta, ResponseSnapshot, ScheduleValue } from "../../../../shared/forms/types";
 
 type Body = {
   answers?: Answers;
@@ -73,10 +73,17 @@ export default defineEventHandler(async (event) => {
   }
 
   const fileCtx = preview ? undefined : await attachableFiles(form.id, user, tokenHash, target?.id ?? draft?.id ?? null, def);
-  const { answers, errors, walk } = validateAnswers(def, raw, respondent, url, fileCtx ? { files: fileCtx } : {});
-  if (Object.keys(errors).length) throw createError({ statusCode: 422, statusMessage: "Some answers need another look", data: { errors } });
+  const { answers: checked, errors, walk } = validateAnswers(def, raw, respondent, url, { ...(fileCtx ? { files: fileCtx } : {}), skipPayments: preview });
+  if (Object.keys(errors).length) throw invalid(errors);
+  const live = await checkLive(form, walk, checked, target, preview);
+  if (Object.keys(live.errors).length) throw invalid(live.errors);
+  const answers = withoutPasswords(def, live.answers, true);
 
   const ending = pickEnding(def, walk);
+  const bookings = walk.steps.flatMap((s) => s.fields).flatMap((f) => {
+    const v = f.type === "schedule" ? (answers[f.id] as ScheduleValue | undefined) : undefined;
+    return v ? [{ ...v, title: view.title, location: f.schedule?.location ?? null }] : [];
+  });
   const endingOut = ending
     ? {
         id: ending.id,
@@ -88,8 +95,10 @@ export default defineEventHandler(async (event) => {
         buttonLabel: ending.buttonLabel ?? null,
         buttonUrl: ending.buttonUrl ?? null,
         score: ending.showScore ? { score: walk.env.score, max: maxQuizScore(def) } : null,
+        pdf: ending.showPdf === true && !preview,
+        bookings,
       }
-    : { id: null, title: "Thanks!", html: renderMarkdown(form.settings.confirmation), image: null, redirectUrl: null, redirectDelay: 0, buttonLabel: null, buttonUrl: null, score: null };
+    : { id: null, title: "Thanks!", html: renderMarkdown(form.settings.confirmation), image: null, redirectUrl: null, redirectDelay: 0, buttonLabel: null, buttonUrl: null, score: null, pdf: false, bookings };
 
   if (preview) return { ok: true, preview: true, responseId: null, ending: endingOut };
   if (!view.versionId) throw createError({ statusCode: 404, statusMessage: "Form not found" });
@@ -125,34 +134,43 @@ export default defineEventHandler(async (event) => {
     embedded: body.embedded === true,
   };
 
-  let saved: Response;
-  let firstSubmit = false;
-  if (target) {
-    const from = target.status;
-    const [u] = await db
-      .update(responses)
-      .set({ answers, meta, score: walk.env.score, status: "submitted", snapshot: { ...snapshot, ...(target.snapshot ?? {}) }, versionId: view.versionId })
-      .where(and(eq(responses.id, target.id), inArray(responses.status, ["submitted", "needs_info"])))
-      .returning();
-    if (!u) throw createError({ statusCode: 409, statusMessage: "Someone started reviewing it just now, so it can't be edited." });
-    saved = u;
-    await db.insert(responseEvents).values({ responseId: u.id, actorId: user?.id ?? null, kind: "edit", meta: { from, by: "respondent" } });
-  } else if (draft) {
-    const [u] = await db
-      .update(responses)
-      .set({ answers, meta, score: walk.env.score, status: "submitted", snapshot, submittedAt: now, versionId: view.versionId })
-      .where(and(eq(responses.id, draft.id), eq(responses.status, "draft")))
-      .returning();
-    if (!u) throw createError({ statusCode: 409, statusMessage: "That was already sent. Reload to see it." });
-    saved = u;
-    firstSubmit = true;
-  } else {
-    const [c] = await db
+  const firstSubmit = !target;
+  const versionId = view.versionId;
+  const saved: Response = await db.transaction(async (tx) => {
+    await live.reserve(tx);
+    const row = await write(tx);
+    await live.charge().catch((e: Error) => {
+      throw createError({ statusCode: 402, statusMessage: `Your card couldn't be charged: ${e.message}` });
+    });
+    return row;
+  });
+
+  async function write(tx: Parameters<typeof live.reserve>[0]): Promise<Response> {
+    if (target) {
+      const from = target.status;
+      const [u] = await tx
+        .update(responses)
+        .set({ answers, meta, score: walk.env.score, status: "submitted", snapshot: { ...snapshot, ...(target.snapshot ?? {}) }, versionId })
+        .where(and(eq(responses.id, target.id), inArray(responses.status, ["submitted", "needs_info"])))
+        .returning();
+      if (!u) throw createError({ statusCode: 409, statusMessage: "Someone started reviewing it just now, so it can't be edited." });
+      await tx.insert(responseEvents).values({ responseId: u.id, actorId: user?.id ?? null, kind: "edit", meta: { from, by: "respondent" } });
+      return u;
+    }
+    if (draft) {
+      const [u] = await tx
+        .update(responses)
+        .set({ answers, meta, score: walk.env.score, status: "submitted", snapshot, submittedAt: now, versionId })
+        .where(and(eq(responses.id, draft.id), eq(responses.status, "draft")))
+        .returning();
+      if (!u) throw createError({ statusCode: 409, statusMessage: "That was already sent. Reload to see it." });
+      return u;
+    }
+    const [c] = await tx
       .insert(responses)
-      .values({ formId: form.id, versionId: view.versionId, userId: user?.id ?? null, tokenHash, status: "submitted", answers, snapshot, meta, score: walk.env.score, submittedAt: now })
+      .values({ formId: form.id, versionId, userId: user?.id ?? null, tokenHash, status: "submitted", answers, snapshot, meta, score: walk.env.score, submittedAt: now })
       .returning();
-    saved = c!;
-    firstSubmit = true;
+    return c!;
   }
 
   const fileIds = fields.filter((f) => isUpload(f.type)).flatMap((f) => (Array.isArray(answers[f.id]) ? (answers[f.id] as string[]) : []));

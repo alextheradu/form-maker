@@ -100,6 +100,7 @@ async function remove() {
 const menu = computed(() => [
   [
     { label: "Copy link", icon: "i-lucide-link", onSelect: () => copyText(`${location.origin}/forms/${props.formId}/results?r=${id.value}`, "Link copied") },
+    { label: "Download PDF", icon: "i-lucide-download", to: `/api/forms/${props.formId}/responses/${id.value}/pdf`, external: true, target: "_blank" },
     ...(mayJudge.value && r.value?.status === "submitted" ? [{ label: "Mark as in review", icon: "i-lucide-eye", onSelect: claim }] : []),
   ],
   detail.value?.canEdit ? [{ label: "Delete", icon: "i-lucide-trash-2", color: "error" as const, onSelect: remove }] : [],

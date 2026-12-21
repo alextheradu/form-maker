@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import type { DiscordConfig, AirtableConfig, IntegrationType, IntegrationView } from "#shared/integrations";
+import type { AirtableConfig, CalendarConfig, DiscordConfig, IntegrationType, IntegrationView, StripeConfig } from "#shared/integrations";
 
 const admin = useFormAdmin();
 if (!admin.can("editor")) await navigateTo(`/forms/${admin.id}/results`, { replace: true });
 const { form } = admin;
 const s = computed(() => form.value!.settings);
-const { data, refresh } = await useFetch<{ integrations: IntegrationView[] }>(`/api/forms/${admin.id}/integrations`, { server: false });
-const connected = computed(() => data.value?.integrations ?? []);
+const { all, refresh } = useConnections(admin.id);
+onMounted(refresh);
+const connected = computed(() => all.value ?? []);
 const { ask } = useConfirm();
 
 const editing = ref<{ type: IntegrationType; row: IntegrationView | null } | null>(null);
@@ -16,10 +17,19 @@ const APPS = [
   { key: "airtable", name: "Airtable", icon: "i-simple-icons-airtable", color: "#18BFFF", text: "Add each response to a table, and keep it updated.", open: () => (editing.value = { type: "airtable", row: null }) },
   { key: "slack", name: "Slack", icon: "i-simple-icons-slack", color: "#4A154B", text: "Post new responses in a channel.", open: () => (slackOpen.value = true) },
   { key: "discord", name: "Discord", icon: "i-simple-icons-discord", color: "#5865F2", text: "Post new responses in a channel.", open: () => (editing.value = { type: "discord", row: null }) },
+  { key: "stripe", name: "Stripe", icon: "i-simple-icons-stripe", color: "#635BFF", text: "Take card payments with a payment field.", open: () => (editing.value = { type: "stripe", row: null }) },
+  { key: "calendar", name: "Calendar", icon: "i-lucide-calendar", color: "var(--ui-text)", text: "Hide scheduling times when you're busy.", open: () => (editing.value = { type: "calendar", row: null }) },
   { key: "webhook", name: "Webhooks", icon: "i-lucide-webhook", color: "var(--ui-text)", text: "Send responses to any URL, including Zapier, Make and n8n.", open: () => (webhookOpen.value = true) },
 ];
 const appOf = (type: string) => APPS.find((a) => a.key === type)!;
-const describe = (i: IntegrationView) => (i.type === "airtable" ? [(i.config as AirtableConfig).baseName, (i.config as AirtableConfig).tableName].filter(Boolean).join(", ") : (i.config as DiscordConfig).includeAnswers ? "With answers" : "Without answers");
+function describe(i: IntegrationView) {
+  if (i.type === "airtable") return [(i.config as AirtableConfig).baseName, (i.config as AirtableConfig).tableName].filter(Boolean).join(", ") || "For record pickers";
+  if (i.type === "stripe") return (i.config as StripeConfig).publishableKey.includes("_test_") ? "Test mode" : "Live";
+  if (i.type === "calendar") return (i.config as CalendarConfig).name;
+  return (i.config as DiscordConfig).includeAnswers ? "With answers" : "Without answers";
+}
+/** Takes responses, rather than just serving a field. */
+const receives = (i: IntegrationView) => i.type === "discord" || (i.type === "airtable" && !!(i.config as AirtableConfig).tableId);
 
 async function toggle(i: IntegrationView, enabled: boolean) {
   await api(`/api/forms/${admin.id}/integrations/${i.id}`, { method: "PATCH", body: { enabled } });
@@ -31,14 +41,14 @@ async function test(i: IntegrationView) {
   refresh();
 }
 async function remove(i: IntegrationView) {
-  if (!(await ask({ title: `Disconnect ${appOf(i.type).name}?`, body: "New responses stop going there. What was already sent stays.", confirm: "Disconnect", danger: true }))) return;
+  if (!(await ask({ title: `Disconnect ${appOf(i.type).name}?`, body: receives(i) ? "New responses stop going there. What was already sent stays." : "Fields that use it stop working until you connect another.", confirm: "Disconnect", danger: true }))) return;
   await api(`/api/forms/${admin.id}/integrations/${i.id}`, { method: "DELETE" });
   refresh();
 }
 const menu = (i: IntegrationView) => [
   [
     { label: "Edit", icon: "i-lucide-pencil", onSelect: () => (editing.value = { type: i.type, row: i }) },
-    { label: "Send newest response", icon: "i-lucide-send", onSelect: () => test(i) },
+    ...(receives(i) ? [{ label: "Send newest response", icon: "i-lucide-send", onSelect: () => test(i) }] : []),
   ],
   [{ label: "Disconnect", icon: "i-lucide-unplug", color: "error" as const, onSelect: () => remove(i) }],
 ];
@@ -58,9 +68,9 @@ const anything = computed(() => connected.value.length || slackOn.value || hooks
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium">{{ appOf(i.type).name }} <span class="font-normal text-muted">{{ describe(i) }}</span></p>
               <p v-if="i.lastError" class="truncate text-xs text-error" :title="i.lastError">{{ i.lastError }}</p>
-              <p v-else class="text-xs text-muted">{{ i.lastRunAt ? `Last sent ${timeAgo(i.lastRunAt)}` : "Nothing sent yet" }}</p>
+              <p v-else-if="receives(i)" class="text-xs text-muted">{{ i.lastRunAt ? `Last sent ${timeAgo(i.lastRunAt)}` : "Nothing sent yet" }}</p>
             </div>
-            <USwitch :model-value="i.enabled" size="sm" :aria-label="`${appOf(i.type).name} on`" @update:model-value="toggle(i, $event)" />
+            <USwitch v-if="receives(i)" :model-value="i.enabled" size="sm" :aria-label="`${appOf(i.type).name} on`" @update:model-value="toggle(i, $event)" />
             <UDropdownMenu :items="menu(i)" :content="{ align: 'end' }"><UButton color="neutral" variant="ghost" icon="i-lucide-ellipsis" aria-label="Options" /></UDropdownMenu>
           </li>
           <li v-if="slackOn" class="flex items-center gap-3 px-4 py-3">
@@ -75,7 +85,7 @@ const anything = computed(() => connected.value.length || slackOn.value || hooks
           </li>
         </ul>
       </section>
-      <h2 class="mb-3 text-sm font-medium text-highlighted">{{ anything ? "Add another" : "Send responses somewhere" }}</h2>
+      <h2 class="mb-3 text-sm font-medium text-highlighted">{{ anything ? "Add another" : "Connect this form" }}</h2>
       <div class="grid gap-3 sm:grid-cols-2">
         <button v-for="a in APPS" :key="a.key" type="button" class="flex items-start gap-4 rounded-lg border border-default bg-default p-4 text-left hover:border-accented cursor-pointer" @click="a.open()">
           <UIcon :name="a.icon" class="mt-0.5 size-6 shrink-0" :style="{ color: a.color }" />
@@ -86,6 +96,8 @@ const anything = computed(() => connected.value.length || slackOn.value || hooks
     </div>
     <IntegrateAirtable v-if="editing?.type === 'airtable'" :row="editing.row" @close="editing = null" @saved="refresh()" />
     <IntegrateDiscord v-if="editing?.type === 'discord'" :row="editing.row" @close="editing = null" @saved="refresh()" />
+    <IntegrateStripe v-if="editing?.type === 'stripe'" :row="editing.row" @close="editing = null" @saved="refresh()" />
+    <IntegrateCalendar v-if="editing?.type === 'calendar'" :row="editing.row" @close="editing = null" @saved="refresh()" />
     <IntegrateSlack v-model:open="slackOpen" />
     <IntegrateWebhooks v-model:open="webhookOpen" />
   </div>

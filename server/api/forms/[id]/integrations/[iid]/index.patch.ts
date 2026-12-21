@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { integrations } from "../../../../../db/schema";
-import { cleanAirtableConfig, cleanDiscordConfig, DISCORD_WEBHOOK } from "../../../../../../shared/integrations";
+import { cleanConfig } from "../../../../../../shared/integrations";
 
 export default defineEventHandler(async (event) => {
   const { form } = await requireForm(event, "editor");
@@ -9,13 +9,13 @@ export default defineEventHandler(async (event) => {
   const patch: Partial<typeof integrations.$inferInsert> = {};
   if (typeof body.enabled === "boolean") patch.enabled = body.enabled;
   if (body.config !== undefined) {
-    const config = row.type === "airtable" ? cleanAirtableConfig(body.config) : cleanDiscordConfig(body.config);
-    if (!config) throw createError({ statusCode: 400, statusMessage: "Pick a base and a table" });
+    const config = cleanConfig(row.type, body.config);
+    if (!config) throw createError({ statusCode: 400, statusMessage: row.type === "stripe" ? "Check the publishable key" : "Pick a base and a table" });
     patch.config = config;
     patch.lastError = null;
   }
   if (typeof body.secret === "string" && body.secret.trim()) {
-    if (row.type === "discord" && !DISCORD_WEBHOOK.test(body.secret.trim())) throw createError({ statusCode: 400, statusMessage: "Paste a webhook URL from Discord" });
+    await checkCredentials(row.type, patch.config ?? row.config, body.secret.trim());
     patch.secret = seal(body.secret.trim());
     patch.lastError = null;
   }

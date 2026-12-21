@@ -6,6 +6,7 @@ export default defineEventHandler(async (event) => {
   const { form } = await requireForm(event, "editor");
   rateLimit(event, "integration-test", 10, 60);
   const row = await requireIntegration(event, form);
+  if (!sends(row)) throw createError({ statusCode: 409, statusMessage: "Responses aren't sent there" });
   const [latest] = await db
     .select()
     .from(responses)

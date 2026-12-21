@@ -1,4 +1,4 @@
-// Lists bases, or one base's tables, so the Integrate tab can offer pickers. Uses a token that was
+// Lists bases, or one base's tables, for the Integrate tab and the record picker's settings. Uses a token that was
 // just pasted, or the saved one of an existing integration.
 import { and, eq } from "drizzle-orm";
 import { integrations } from "../../../../db/schema";
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     if (body.baseId) {
       if (!/^app[A-Za-z0-9]{8,24}$/.test(body.baseId)) throw new Error("Pick a base");
       const { tables } = await airtable<Tables>(token, `/meta/bases/${body.baseId}/tables`);
-      return { tables: tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.filter((f) => !COMPUTED.has(f.type)).map((f) => ({ id: f.id, name: f.name, type: f.type })) })) };
+      return { tables: tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.map((f) => ({ id: f.id, name: f.name, type: f.type, computed: COMPUTED.has(f.type) })) })) };
     }
     const { bases } = await airtable<{ bases: { id: string; name: string }[] }>(token, "/meta/bases");
     return { bases: bases.map((b) => ({ id: b.id, name: b.name })) };

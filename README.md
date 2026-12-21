@@ -8,7 +8,7 @@ A form builder for Hack Club: a drag-and-drop editor, logic, your own design, Ha
 
 **Editor.** Fields are dragged onto the page itself and edited in place. Drop one beside another to make columns. Pages, a cover, a review page and endings sit along the bottom. Undo, version history, keyboard shortcuts and a desktop/mobile preview are built in.
 
-**Fields.** Short and long answer, email, phone, URL, address, GitHub repo, number, currency; multiple choice, picture choice, checkboxes, dropdown, multiselect, yes/no, checkbox, switch, agreements, matrix; date, time, date and time, date range, weekly availability, time zone; rating, slider, opinion scale, NPS, ranking; file upload, signature, voice recording, location, color, table, hidden. Headings, text, banners, images, video, PDFs, HTML and dividers for everything around them.
+**Fields.** Short and long answer, rich text, password, email, phone, URL, social links, address, GitHub repo, number, currency; multiple choice, picture choice, checkboxes, dropdown, multiselect, yes/no, checkbox, switch, agreements, matrix; date, time, date and time, date range, weekly availability, time zone, scheduling; rating, slider, opinion scale, NPS, ranking; file upload, signature, voice recording, location, color, table, hidden; card payments, a picker for Airtable records and one for another form's responses. Collapsible sections, headings, text, banners, images, video, PDFs, HTML and dividers for everything around them.
 
 **Logic.** Show or hide fields and pages, and branch between pages and endings on a map. Rules can read any earlier answer, a calculation, the quiz score, a URL parameter or the person's Hack Club account. Any text can include earlier answers.
 
@@ -17,6 +17,10 @@ A form builder for Hack Club: a drag-and-drop editor, logic, your own design, Ha
 **Hack Club.** Sign in with Hack Club Auth. Limit a form to verified or YSWS-eligible people, and fill in (and lock) names, emails, Slack IDs and addresses from their account.
 
 **Results.** A table with filters and CSV/JSON export, unfinished responses, per-question charts and drop-off analytics. Forms can also be reviewed: accept, reject or ask for more, with Slack or email messages, rubrics, weighted scores, blind review and notes.
+
+**Scheduling and payments.** A scheduling field offers times from your weekly hours, skips what a connected calendar (any private iCal address) marks busy, never books a slot past its capacity, and attaches an invite to emails. A payment field uses your own Stripe account, for a fixed price or a calculated total. The card is held while the form is filled in and charged only when the response is saved.
+
+**PDFs.** Download any response as a PDF, or offer one on the ending page.
 
 **Integrations.** Airtable (creates a record per response and updates it on edits), Slack, Discord, email and signed webhooks. Embeds inline, as a popup or as a side panel.
 
@@ -38,7 +42,7 @@ Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people
 4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `AI_API_KEY` (plus `AI_BASE_URL=https://ai.hackclub.com/proxy/v1` and `AI_MODEL=anthropic/claude-opus-5.5` for Hack Club AI), `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
 5. **Deploy.** The health check is `GET /api/health`.
 
-Every external endpoint (Hack Club Auth, the AI API, GitHub, Slack, Airtable, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.
+Every external endpoint (Hack Club Auth, the AI API, GitHub, Slack, Airtable, Stripe, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.
 
 Uploads are stored in Postgres by default, so Orchard's database backups cover them and no volume is needed. Set `S3_*` to use object storage instead. The app keeps no state on disk, so you can run several replicas. Rate limits are per replica.
 

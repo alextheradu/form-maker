@@ -4,6 +4,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_THEME, FONT_CHOICES, LAYOUT_MODES, sanitizeTheme, type Theme } from "../../shared/theme/schema";
+import { NEEDS_SETUP } from "../../shared/forms/fields";
 import { FIELD_TYPES } from "../../shared/forms/types";
 
 let client: Anthropic | null = null;
@@ -214,7 +215,7 @@ const FORM_SCHEMA = obj({
       title: str("Page title, or empty"),
       fields: arr(
         obj({
-          type: en(FIELD_TYPES),
+          type: en(FIELD_TYPES.filter((t) => !NEEDS_SETUP.has(t))),
           label: str("The question (or text for a statement block; markdown **bold** works)"),
           help: str("Help text under the question, or empty"),
           ref: str("Short snake_case name for the answer, e.g. email, project_name"),

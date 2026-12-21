@@ -8,7 +8,7 @@ const EQUAL: Record<number, FieldWidth> = { 1: "full", 2: "half", 3: "third", 4:
 export const MAX_PER_ROW = 4;
 
 /** Too wide to sit beside anything. */
-const ALONE = new Set<FieldType>(["matrix", "table", "availability", "divider", "banner"]);
+const ALONE = new Set<FieldType>(["matrix", "table", "availability", "schedule", "payment", "rich_text", "section", "divider", "banner"]);
 export const canShareRow = (f: FormField) => !ALONE.has(f.type);
 
 export function toRows(fields: FormField[]): FormField[][] {
@@ -79,4 +79,15 @@ export function moveField(fields: FormField[], id: string, at: Drop): FormField[
     return insertField(removeField(fields, id), field, { row: vanishes && at.row > from ? at.row - 1 : at.row });
   }
   return insertField(removeField(fields, id), field, at);
+}
+
+/** Fields after a collapsible section belong to it until the next section or a divider. */
+export function toSections(fields: FormField[]): { section: FormField | null; fields: FormField[] }[] {
+  const out: { section: FormField | null; fields: FormField[] }[] = [{ section: null, fields: [] }];
+  for (const f of fields) {
+    if (f.type === "section") out.push({ section: f, fields: [] });
+    else if (f.type === "divider" && out.at(-1)!.section) out.push({ section: null, fields: [f] });
+    else out.at(-1)!.fields.push(f);
+  }
+  return out.filter((g) => g.section || g.fields.length);
 }

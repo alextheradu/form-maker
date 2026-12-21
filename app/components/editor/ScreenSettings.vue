@@ -39,6 +39,7 @@ function setRedirect(on?: boolean) {
       <UFormField label="Title"><UInput :model-value="ending.title" @update:model-value="setEnding({ title: String($event) })" /></UFormField>
       <EditorRichInput label="Text" :rows="3" :model-value="ending.body" @update:model-value="setEnding({ body: $event })" />
       <PanelMedia label="Image" :model-value="ending.image" @update:model-value="setEnding({ image: $event })" />
+      <PanelToggle label="Offer a PDF of the answers" :model-value="ending.showPdf" @update:model-value="setEnding({ showPdf: $event || undefined })" />
       <PanelToggle label="Show quiz score" :model-value="ending.showScore" @update:model-value="setEnding({ showScore: $event || undefined })" />
     </PanelSection>
     <PanelSection title="Button" :collapsed="!ending.buttonUrl">

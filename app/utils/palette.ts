@@ -32,7 +32,7 @@ export const PALETTE: PaletteGroup[] = [
   },
   {
     label: "Time",
-    items: [item("date"), item("datetime"), item("time"), item("date_range"), item("availability", { keywords: "schedule week" }), item("timezone")],
+    items: [item("date"), item("datetime"), item("time"), item("date_range"), item("schedule", { keywords: "booking appointment calendar meeting" }), item("availability", { keywords: "schedule week" }), item("timezone")],
   },
   {
     label: "Rating and ranking",
@@ -46,7 +46,7 @@ export const PALETTE: PaletteGroup[] = [
   },
   {
     label: "Text",
-    items: [item("long_text", { keywords: "paragraph textarea" })],
+    items: [item("long_text", { keywords: "paragraph textarea" }), item("rich_text", { keywords: "formatted editor" }), item("password", { keywords: "secret code" })],
   },
   {
     label: "Contact info",
@@ -55,6 +55,7 @@ export const PALETTE: PaletteGroup[] = [
       item("phone"),
       item("address"),
       item("url", { keywords: "link website" }),
+      item("social", { keywords: "instagram github twitter profile" }),
       item("github", { keywords: "code project" }),
     ],
   },
@@ -64,11 +65,11 @@ export const PALETTE: PaletteGroup[] = [
   },
   {
     label: "Miscellaneous",
-    items: [item("file", { keywords: "upload attachment" }), item("signature", { keywords: "sign" }), item("audio", { keywords: "audio microphone" }), item("location", { keywords: "map gps" }), item("table", { keywords: "subform rows repeat" }), item("color"), item("hidden", { keywords: "url parameter" })],
+    items: [item("payment", { keywords: "stripe card money" }), item("file", { keywords: "upload attachment" }), item("signature", { keywords: "sign" }), item("audio", { keywords: "audio microphone" }), item("location", { keywords: "map gps" }), item("table", { keywords: "subform rows repeat" }), item("submission_picker", { keywords: "form responses lookup" }), item("record_picker", { keywords: "airtable lookup" }), item("color"), item("hidden", { keywords: "url parameter" })],
   },
   {
     label: "Layout and media",
-    items: [item("divider"), item("image_block", { keywords: "picture" }), item("video", { keywords: "youtube" }), item("pdf", { keywords: "document" }), item("html", { keywords: "embed code iframe" })],
+    items: [item("section", { keywords: "accordion fold group" }), item("divider"), item("image_block", { keywords: "picture" }), item("video", { keywords: "youtube" }), item("pdf", { keywords: "document" }), item("html", { keywords: "embed code iframe" })],
   },
 ];
 

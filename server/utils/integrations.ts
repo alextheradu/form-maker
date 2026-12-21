@@ -5,8 +5,8 @@ import { and, eq } from "drizzle-orm";
 import { integrations, responses, type Form, type Integration, type Response } from "../db/schema";
 import { allFields } from "../../shared/forms/logic";
 import { displayAnswer, exportValue, isUpload } from "../../shared/forms/fields";
-import type { FileRef, FormDefinition } from "../../shared/forms/types";
-import type { AirtableConfig, DiscordConfig, IntegrationView } from "../../shared/integrations";
+import type { FileRef, FormDefinition, PickValue } from "../../shared/forms/types";
+import type { AirtableConfig, DiscordConfig, IntegrationType, IntegrationView } from "../../shared/integrations";
 
 export const integrationView = (i: Integration): IntegrationView => ({
   id: i.id,
@@ -27,6 +27,17 @@ export async function requireIntegration(event: Parameters<typeof getRouterParam
     .limit(1);
   if (!row) throw createError({ statusCode: 404, statusMessage: "Integration not found" });
   return row;
+}
+
+/** A form's connected account of one kind, or null if it was removed. */
+export async function connection(formId: string, type: IntegrationType, id: string | undefined): Promise<Integration | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await db
+    .select()
+    .from(integrations)
+    .where(and(eq(integrations.id, id), eq(integrations.formId, formId), eq(integrations.type, type)))
+    .limit(1);
+  return row ?? null;
 }
 
 // ---------- Airtable ----------
@@ -61,7 +72,7 @@ function airtableFields(form: Form, config: AirtableConfig, def: FormDefinition,
     "meta:link": adminLink(form, r),
   };
   const out: Record<string, unknown> = {};
-  for (const { column, source } of config.mapping) {
+  for (const { column, source, linked } of config.mapping) {
     if (source in meta) {
       out[column] = meta[source];
       continue;
@@ -70,10 +81,12 @@ function airtableFields(form: Form, config: AirtableConfig, def: FormDefinition,
     if (!f) continue;
     const v = r.answers[f.id];
     if (v === undefined || v === null) out[column] = null;
+    // A record picked from Airtable can go into a linked record column as the record itself.
+    else if (f.type === "record_picker" && linked) out[column] = (v as PickValue).items.map((x) => x.id);
     // Uploads are private, so Airtable gets links that open for the form's team.
     else if (isUpload(f.type)) out[column] = (Array.isArray(v) ? v : []).flatMap((id) => (files.has(id) ? [`${env.baseUrl}${fileUrl(files.get(id)!)}`] : [])).join("\n");
     else {
-      const plain = exportValue(f, v);
+      const plain = f.type === "payment" || f.type === "schedule" ? displayAnswer(f, v) : exportValue(f, v);
       const flatList = Array.isArray(plain) && plain.every((x) => typeof x === "string");
       out[column] = plain !== null && typeof plain === "object" && !flatList ? displayAnswer(f, v, files) : plain;
     }
@@ -128,11 +141,14 @@ export async function runIntegration(i: Integration, form: Form, def: FormDefini
   return { error: lastError, integration: saved ?? i };
 }
 
+/** Whether responses go here at all; Stripe, calendars and picker-only Airtable accounts just serve fields. */
+export const sends = (i: Integration) => i.type === "discord" || (i.type === "airtable" && !!(i.config as AirtableConfig).tableId);
+
 export async function runIntegrations(form: Form, def: FormDefinition, r: Response, files: Map<string, FileRef>, firstSubmit: boolean) {
   const rows = await db
     .select()
     .from(integrations)
     .where(and(eq(integrations.formId, form.id), eq(integrations.enabled, true)));
   // One at a time: two Airtable tables would otherwise race to save their record ids.
-  for (const i of rows) if (firstSubmit || i.type === "airtable") await runIntegration(i, form, def, r, files);
+  for (const i of rows) if (sends(i) && (firstSubmit || i.type === "airtable")) await runIntegration(i, form, def, r, files);
 }

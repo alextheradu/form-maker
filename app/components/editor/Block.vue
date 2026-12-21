@@ -6,12 +6,12 @@ import { COLUMNS } from "#shared/forms/rows";
 import { FIELD_EDIT } from "~/components/form/context";
 import FieldBlock from "~/components/form/Field.vue";
 
-const props = defineProps<{ field: FormField }>();
+const props = defineProps<{ field: FormField; inSection?: boolean }>();
 const editor = useEditor();
 const isSelected = computed(() => editor.selectedId.value === props.field.id);
 const isDragged = computed(() => editor.dragging.value?.field.id === props.field.id);
 const helpOpen = ref(false);
-const editable = computed(() => isInput(props.field.type) || ["heading", "statement", "banner"].includes(props.field.type));
+const editable = computed(() => isInput(props.field.type) || ["heading", "statement", "banner", "section"].includes(props.field.type));
 
 provide(FIELD_EDIT, {
   rename: (list, id, label) => editor.renameOption(props.field.id, list, id, label),
@@ -47,7 +47,7 @@ const menu = computed(() => {
   <div
     ref="el"
     class="canvas-block group/block"
-    :class="{ 'is-selected': isSelected, 'is-dragged': isDragged }"
+    :class="{ 'is-selected': isSelected, 'is-dragged': isDragged, 'in-section': inSection }"
     :style="{ gridColumn: `span ${COLUMNS[field.width ?? 'full']}` }"
     :data-block="field.id"
     @click.stop="editor.selectedId.value = field.id"

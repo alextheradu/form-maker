@@ -1,6 +1,10 @@
 // The field registry: one entry per field type with its label, defaults and validator.
 // Pure, so the browser and the server validate with exactly the same code.
 
+import { fmtMoney } from "./money";
+import { stripMarkdown } from "./markdown";
+import { defaultSchedule, fmtSlot } from "./schedule";
+import { SOCIALS, socialLink } from "./social";
 import { describeAvailability, fmtOffset, isTimeZone, offsetMinutes, SLOTS } from "./time";
 import {
   OTHER_PREFIX,
@@ -12,12 +16,17 @@ import {
   type FormField,
   type LocationValue,
   type MatrixValue,
+  type PaymentValue,
+  type PickValue,
+  type ScheduleValue,
   type TableValue,
 } from "./types";
 
 export type FieldCtx = {
   /** Server only: the uploads this person may attach, by id. The browser skips the check. */
   files?: Map<string, FileRef>;
+  /** Previews can't take payments. */
+  skipPayments?: boolean;
 };
 
 type Spec = {
@@ -33,10 +42,10 @@ const ok = (value: AnswerValue) => ({ value });
 const err = (error: string) => ({ error });
 const blank = (raw: unknown) => raw === null || raw === undefined || raw === "";
 
-export const TEXT_LIMIT = { short_text: 300, long_text: 5000 } as const;
-const HARD_LIMIT = { short_text: 1000, long_text: 50000 } as const;
+export const TEXT_LIMIT = { short_text: 300, long_text: 5000, rich_text: 10000 } as const;
+const HARD_LIMIT = { short_text: 1000, long_text: 50000, rich_text: 50000 } as const;
 
-function text(kind: "short_text" | "long_text") {
+function text(kind: keyof typeof TEXT_LIMIT) {
   return (raw: unknown, f: FormField) => {
     if (blank(raw)) return ok(null);
     if (typeof raw !== "string") return err("Expected text");
@@ -87,6 +96,16 @@ function multiChoiceValue(raw: unknown, f: FormField) {
   if (f.min && picks.length < f.min) return err(`Pick at least ${f.min}`);
   if (f.max && picks.length > f.max) return err(`Pick at most ${f.max}`);
   return ok(picks);
+}
+
+function pickValue(raw: unknown, f: FormField) {
+  if (blank(raw)) return ok(null);
+  const items = (raw as Partial<PickValue>)?.items;
+  if (!Array.isArray(items)) return err("Pick from the list");
+  const picks = items.flatMap((i) => (typeof i?.id === "string" && /^[\w-]{1,64}$/.test(i.id) ? [{ id: i.id, label: String(i.label ?? "").slice(0, 300) }] : []));
+  if (!picks.length) return ok(null);
+  if (picks.length > (f.max ?? 1)) return err(`Pick at most ${f.max ?? 1}`);
+  return ok({ items: picks });
 }
 
 export const isHttpUrl = (s: string) => {
@@ -163,6 +182,24 @@ export const FIELDS: Record<FieldType, Spec> = {
     icon: "i-lucide-text",
     defaults: () => ({ label: "Untitled question" }),
     validate: text("long_text"),
+  },
+  rich_text: {
+    label: "Rich text",
+    icon: "i-lucide-letter-text",
+    defaults: () => ({ label: "Untitled question" }),
+    validate: text("rich_text"),
+  },
+  // The server swaps a password for `true` before saving, so `true` means "entered earlier".
+  password: {
+    label: "Password",
+    icon: "i-lucide-key-round",
+    defaults: () => ({ label: "Password" }),
+    validate: (raw) => {
+      if (blank(raw)) return ok(null);
+      if (raw === true) return ok(true);
+      if (typeof raw !== "string" || raw.length > 200) return err("Keep it under 200 characters");
+      return ok(raw);
+    },
   },
   email: {
     label: "Email",
@@ -517,6 +554,61 @@ export const FIELDS: Record<FieldType, Spec> = {
       return GITHUB_REPO.test(v) ? ok(v.replace(/\/$/, "")) : err("Use a link like https://github.com/you/project");
     },
   },
+  social: {
+    label: "Social links",
+    icon: "i-lucide-at-sign",
+    defaults: () => ({ label: "Social links", platforms: ["github", "instagram", "website"] }),
+    validate: (raw, f) => {
+      if (blank(raw)) return ok(null);
+      if (typeof raw !== "object" || Array.isArray(raw)) return err("Add a link");
+      const out: Record<string, string> = {};
+      for (const key of f.platforms ?? []) {
+        const text = String((raw as Record<string, unknown>)[key] ?? "").trim();
+        if (!text) continue;
+        const link = socialLink(key, text);
+        if (!link) return err(`Check the ${SOCIALS.find((s) => s.key === key)?.label ?? key} link`);
+        out[key] = link;
+      }
+      return ok(Object.keys(out).length ? out : null);
+    },
+  },
+  submission_picker: {
+    label: "Submission picker",
+    icon: "i-lucide-files",
+    defaults: () => ({ label: "Untitled question" }),
+    validate: pickValue,
+  },
+  record_picker: {
+    label: "Record picker",
+    icon: "i-lucide-database",
+    defaults: () => ({ label: "Untitled question" }),
+    validate: pickValue,
+  },
+  schedule: {
+    label: "Scheduling",
+    icon: "i-lucide-calendar-check",
+    defaults: () => ({ label: "Pick a time", schedule: defaultSchedule() }),
+    validate: (raw) => {
+      if (blank(raw)) return ok(null);
+      const v = raw as Partial<ScheduleValue>;
+      if (typeof v !== "object" || !v.start) return ok(null);
+      const [a, b] = [Date.parse(String(v.start)), Date.parse(String(v.end))];
+      if (Number.isNaN(a) || Number.isNaN(b) || b <= a) return err("Pick a time");
+      return ok({ start: new Date(a).toISOString(), end: new Date(b).toISOString(), timezone: isTimeZone(String(v.timezone)) ? String(v.timezone) : "UTC" });
+    },
+  },
+  payment: {
+    label: "Payment",
+    icon: "i-lucide-credit-card",
+    defaults: () => ({ label: "Payment", required: true, payment: { currency: "usd", amount: 10 } }),
+    validate: (raw) => {
+      if (blank(raw)) return ok(null);
+      const v = raw as Partial<PaymentValue>;
+      if (typeof v !== "object" || !v.id) return ok(null);
+      if (!/^pi_\w{6,100}$/.test(String(v.id)) || !Number.isInteger(v.amount) || !/^[a-z]{3}$/.test(String(v.currency))) return err("Pay again");
+      return ok({ id: v.id, amount: v.amount!, currency: v.currency! });
+    },
+  },
   timezone: {
     label: "Time zone",
     icon: "i-lucide-globe",
@@ -594,6 +686,12 @@ export const FIELDS: Record<FieldType, Spec> = {
     defaults: () => ({ label: "HTML", hideLabel: true, html: "", height: 240 }),
     validate: () => ok(null),
   },
+  section: {
+    label: "Collapsible section",
+    icon: "i-lucide-list-collapse",
+    defaults: () => ({ label: "Section" }),
+    validate: () => ok(null),
+  },
   divider: {
     label: "Divider",
     icon: "i-lucide-separator-horizontal",
@@ -602,7 +700,7 @@ export const FIELDS: Record<FieldType, Spec> = {
   },
 };
 
-const LAYOUT_TYPES = new Set<FieldType>(["heading", "statement", "banner", "image_block", "video", "pdf", "html", "divider"]);
+const LAYOUT_TYPES = new Set<FieldType>(["heading", "statement", "banner", "image_block", "video", "pdf", "html", "section", "divider"]);
 /** Takes an answer. */
 export const isInput = (t: FieldType) => !LAYOUT_TYPES.has(t);
 export const hasOptions = (t: FieldType) => t === "single_choice" || t === "multi_choice" || t === "dropdown" || t === "multi_select";
@@ -689,6 +787,23 @@ export function displayAnswer(field: FormField, value: AnswerValue | undefined, 
       const l = value as LocationValue;
       return `${l.lat}, ${l.lng}`;
     }
+    case "rich_text":
+      return stripMarkdown(String(value));
+    case "password":
+      return "Entered";
+    case "social":
+      return Object.values(value as Record<string, string>).join(", ");
+    case "submission_picker":
+    case "record_picker":
+      return ((value as PickValue).items ?? []).map((i) => i.label || i.id).join(", ");
+    case "schedule": {
+      const v = value as ScheduleValue;
+      return fmtSlot(v, field.schedule?.timezone ?? v.timezone);
+    }
+    case "payment": {
+      const v = value as PaymentValue;
+      return fmtMoney(v.amount, v.currency);
+    }
     case "table":
       return ((value as TableValue).rows ?? [])
         .map((r) => (field.columns ?? []).flatMap((c) => (r[c.id] ? [`${c.label}: ${r[c.id]}`] : [])).join(", "))
@@ -735,9 +850,15 @@ export function exportValue(field: FormField, value: AnswerValue | undefined): u
         }),
       );
     }
+    case "submission_picker":
+    case "record_picker":
+      return (value as PickValue).items ?? [];
     case "table":
       return ((value as TableValue).rows ?? []).map((r) => Object.fromEntries((field.columns ?? []).map((c) => [c.label, r[c.id] ?? null])));
     default:
       return value;
   }
 }
+
+/** Types that need an account connected or a source picked before they do anything. */
+export const NEEDS_SETUP = new Set<FieldType>(["submission_picker", "record_picker", "payment"]);

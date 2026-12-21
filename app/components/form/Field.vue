@@ -15,10 +15,15 @@ import Dropdown from "./input/Dropdown.vue";
 import Files from "./input/Files.vue";
 import Location from "./input/Location.vue";
 import Matrix from "./input/Matrix.vue";
+import Password from "./input/Password.vue";
+import Payment from "./input/Payment.vue";
+import Picker from "./input/Picker.vue";
 import Ranking from "./input/Ranking.vue";
 import Scale from "./input/Scale.vue";
+import Schedule from "./input/Schedule.vue";
 import Signature from "./input/Signature.vue";
 import Slider from "./input/Slider.vue";
+import Social from "./input/Social.vue";
 import Table from "./input/Table.vue";
 import Text from "./input/Text.vue";
 import Timezone from "./input/Timezone.vue";
@@ -44,6 +49,8 @@ const help = computed(() => (f.value.help ? renderMarkdown(props.pipe(f.value.he
 /** A lone checkbox or switch carries the question beside it. */
 const inlineLabel = computed(() => f.value.type === "consent" && !f.value.options?.length);
 
+/** The formatting editor is big, so it only loads on forms that use it. */
+const RichText = defineAsyncComponent(() => import("./input/RichText.vue"));
 const INPUTS: Partial<Record<FormField["type"], Component>> = {
   single_choice: Choice,
   multi_choice: Choice,
@@ -68,10 +75,17 @@ const INPUTS: Partial<Record<FormField["type"], Component>> = {
   location: Location,
   availability: Availability,
   timezone: Timezone,
+  rich_text: RichText,
+  password: Password,
+  social: Social,
+  submission_picker: Picker,
+  record_picker: Picker,
+  schedule: Schedule,
+  payment: Payment,
 };
 const input = computed(() => (f.value.type === "consent" ? (f.value.options?.length ? Choice : Checkbox) : (INPUTS[f.value.type] ?? Text)));
 /** Inputs made of one native control, which a <label for> can point at. */
-const labelTarget = computed(() => (input.value === Text || ["slider", "date", "time", "datetime", "timezone", "color", "dropdown", "multi_select"].includes(f.value.type) ? inputId.value : undefined));
+const labelTarget = computed(() => (input.value === Text || ["slider", "date", "time", "datetime", "timezone", "color", "dropdown", "multi_select", "password", "submission_picker", "record_picker"].includes(f.value.type) ? inputId.value : undefined));
 
 const control = ref<{ key?: (k: string) => void } | null>(null);
 defineExpose({

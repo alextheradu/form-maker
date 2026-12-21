@@ -122,6 +122,7 @@ export function summarize(field: FormField, values: (AnswerValue | undefined)[])
     case "video":
     case "pdf":
     case "html":
+    case "section":
     case "divider":
       return { kind: "none" };
     case "color": {

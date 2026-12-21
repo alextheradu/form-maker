@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
   }
   if (body.definition !== undefined) {
     patch.definition = sanitizeDefinition(body.definition);
+    await assertPickerAccess(user.id, patch.definition, form.definition);
     draftChanged = true;
   }
   if (body.theme !== undefined) {

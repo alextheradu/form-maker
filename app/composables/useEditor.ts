@@ -146,11 +146,12 @@ export function createEditor(admin: ReturnType<typeof useFormAdmin>) {
   }
 
   // ---------- pages and endings ----------
-  function addPage(kind: "form" | "review" = "form") {
-    const fresh: FormPage = kind === "review" ? { id: newId("p_"), kind, title: "Review your answers", fields: [] } : { id: newId("p_"), fields: [] };
+  function addPage(kind: "form" | "review" = "form", start: Partial<FormPage> = {}) {
+    const fresh: FormPage = kind === "review" ? { id: newId("p_"), kind, title: "Review your answers", fields: [] } : { id: newId("p_"), fields: [], ...start };
     const i = def.value.pages.findIndex((p) => p.id === page.value?.id);
     def.value.pages.splice(kind === "review" || i === -1 ? def.value.pages.length : i + 1, 0, fresh);
     show({ kind: "page", id: fresh.id });
+    selectedId.value = fresh.fields[0]?.id ?? null;
   }
   function duplicatePage(id: string) {
     const i = def.value.pages.findIndex((p) => p.id === id);

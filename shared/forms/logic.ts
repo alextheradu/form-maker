@@ -3,6 +3,10 @@
 
 import { runFormula, type CalcValue } from "./calc";
 import { displayAnswer, FIELDS, hasOptions, isInput, isMulti, isUpload, newId, refFromLabel, safeRegex, TABLE_ROWS_MAX, takesOptions, type FieldCtx } from "./fields";
+import { CURRENCIES } from "./money";
+import { defaultSchedule, type ScheduleConfig } from "./schedule";
+import { SOCIALS } from "./social";
+import { isTimeZone } from "./time";
 import {
   ACCESS_MODES,
   CONDITION_OPS,
@@ -24,6 +28,8 @@ import {
   type FormPage,
   type FormSettings,
   type Jump,
+  type PaymentConfig,
+  type PickerSource,
   type Respondent,
   type Rule,
   type Variable,
@@ -271,6 +277,29 @@ export function pickEnding(def: FormDefinition, w: Pick<Walk, "jumpEnding" | "en
 
 // ---------- validation ----------
 
+/** What a payment field charges, in whole currency units. Zero or less means there's nothing to pay. */
+export function paymentAmount(field: FormField, env: Env): number {
+  const p = field.payment;
+  if (!p?.variable) return p?.amount ?? 0;
+  const name = env.def.variables?.find((v) => v.id === p.variable)?.name;
+  const value = Number(name ? env.variables[name] : 0);
+  return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
+export const mustAnswer = (field: FormField, env: Env) => !!field.required && (field.type !== "payment" || paymentAmount(field, env) > 0);
+export const missingMessage = (field: FormField) => ({ consent: "Tick this to continue", payment: "Add your card to continue", schedule: "Pick a time" })[field.type as string] ?? "This question is required";
+
+/** Answers as they may be stored: passwords never are. `entered` keeps a mark that there was one. */
+export function withoutPasswords(def: FormDefinition, answers: Answers, entered = false): Answers {
+  const out = { ...answers };
+  for (const f of allFields(def)) {
+    if (f.type !== "password" || out[f.id] === undefined) continue;
+    if (entered) out[f.id] = true;
+    else delete out[f.id];
+  }
+  return out;
+}
+
 export type ValidationResult = { answers: Answers; errors: Record<string, string> };
 
 /**
@@ -299,7 +328,7 @@ export function validateAnswers(
         continue;
       }
       if (checked.value === null) {
-        if (field.required && report) errors[field.id] = field.type === "consent" ? "Tick this to continue" : "This one's required";
+        if (mustAnswer(field, w.env) && report && !(ctx.skipPayments && field.type === "payment")) errors[field.id] = missingMessage(field);
         continue;
       }
       answers[field.id] = checked.value;
@@ -315,7 +344,13 @@ export function pruneDraft(def: FormDefinition, raw: unknown): Answers {
   const out: Answers = {};
   const clip = (s: string) => s.slice(0, 50000);
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!fields.has(k)) continue;
+    if (!fields.has(k) || fields.get(k)!.type === "password") continue;
+    if (["submission_picker", "record_picker", "schedule", "payment"].includes(fields.get(k)!.type)) {
+      const field = fields.get(k)!;
+      const checked = FIELDS[field.type].validate(v, field, {});
+      if ("value" in checked && checked.value !== null) out[k] = checked.value;
+      continue;
+    }
     if (fields.get(k)!.type === "table") {
       const rows = (v as { rows?: unknown } | null)?.rows;
       if (Array.isArray(rows)) out[k] = { rows: rows.slice(0, TABLE_ROWS_MAX).map((r) => Object.fromEntries(Object.entries((r ?? {}) as object).slice(0, 30).map(([c, cell]) => [c.slice(0, 64), String(cell ?? "").slice(0, 1000)]))) };
@@ -384,6 +419,13 @@ function coercePrefill(f: FormField, raw: string | undefined): AnswerValue | und
     }
     case "yes_no":
       return ["yes", "true", "1"].includes(s.toLowerCase()) ? "yes" : ["no", "false", "0"].includes(s.toLowerCase()) ? "no" : undefined;
+    case "social":
+    case "password":
+    case "submission_picker":
+    case "record_picker":
+    case "schedule":
+    case "payment":
+      return undefined;
     case "consent":
       return ["yes", "true", "1"].includes(s.toLowerCase()) && !f.options?.length ? true : undefined;
     case "table":
@@ -486,6 +528,46 @@ function cleanOptions(v: unknown, seenIds: Set<string>): FieldOption[] {
   return out;
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const AIRTABLE_ID = /^(app|tbl|fld)[A-Za-z0-9]{8,24}$/;
+
+function cleanPicker(v: unknown, type: FormField["type"]): PickerSource | undefined {
+  const p = (v ?? {}) as Record<string, unknown>;
+  const label = String(p.labelField ?? "");
+  const detail = String(p.detailField ?? "");
+  if (type === "submission_picker") {
+    if (!UUID.test(String(p.formId)) || !cleanId(label)) return undefined;
+    return { from: "form", formId: String(p.formId), labelField: label, ...(cleanId(detail) ? { detailField: detail } : {}), ...(p.acceptedOnly === true ? { acceptedOnly: true } : {}) };
+  }
+  const labelName = s(p.labelName, 200);
+  if (!UUID.test(String(p.connectionId)) || ![p.baseId, p.tableId, label].every((x) => AIRTABLE_ID.test(String(x))) || !labelName) return undefined;
+  return { from: "airtable", connectionId: String(p.connectionId), baseId: String(p.baseId), tableId: String(p.tableId), labelField: label, labelName, ...(AIRTABLE_ID.test(detail) ? { detailField: detail } : {}) };
+}
+
+function cleanSchedule(v: unknown): ScheduleConfig {
+  const c = (v ?? {}) as Partial<ScheduleConfig>;
+  const d = defaultSchedule();
+  const whole = (x: unknown, fallback: number, min: number, max: number) => Math.max(min, Math.min(max, Math.trunc(n(x) ?? fallback)));
+  const time = /^([01]\d|2[0-4]):[0-5]\d$/;
+  const hours: ScheduleConfig["hours"] = {};
+  for (const day of [0, 1, 2, 3, 4, 5, 6] as const) {
+    const h = c.hours?.[day];
+    if (Array.isArray(h) && time.test(h[0]) && time.test(h[1]) && h[0] < h[1] && h[1] <= "24:00") hours[day] = [h[0], h[1]];
+  }
+  const location = s(c.location, 300)?.trim();
+  return {
+    duration: whole(c.duration, d.duration, 5, 480),
+    buffer: whole(c.buffer, d.buffer, 0, 240),
+    notice: whole(c.notice, d.notice, 0, 720),
+    days: whole(c.days, d.days, 1, 180),
+    capacity: whole(c.capacity, d.capacity, 1, 1000),
+    timezone: isTimeZone(String(c.timezone)) ? String(c.timezone) : d.timezone,
+    hours: c.hours ? hours : d.hours,
+    ...(location ? { location } : {}),
+    ...(UUID.test(String(c.calendarId)) ? { calendarId: c.calendarId } : {}),
+  };
+}
+
 function cleanField(f: Record<string, unknown>, id: string, type: FormField["type"], refs: Set<string>): FormField {
   const field: FormField = { id, type, label: s(f.label, LIMITS.label)?.trim() || (isInput(type) ? "Untitled question" : "") };
   const help = s(f.help, LIMITS.help);
@@ -572,6 +654,27 @@ function cleanField(f: Record<string, unknown>, id: string, type: FormField["typ
   }
   if (type === "banner") field.tone = pickOne(f.tone, ["info", "success", "warning", "error"] as const) ?? "info";
   if (type === "html") field.html = s(f.html, 50000) ?? "";
+  if (type === "social") field.platforms = [...new Set((Array.isArray(f.platforms) ? f.platforms : []).filter((k): k is string => SOCIALS.some((x) => x.key === k)))];
+  if (type === "password") {
+    const secret = s(f.secret, 200);
+    if (secret) field.secret = secret;
+  }
+  if (type === "section" && f.collapsed === true) field.collapsed = true;
+  if (type === "submission_picker" || type === "record_picker") {
+    const picker = cleanPicker(f.picker, type);
+    if (picker) field.picker = picker;
+    if (field.max !== undefined) field.max = Math.max(1, Math.min(50, Math.trunc(field.max)));
+  }
+  if (type === "schedule") field.schedule = cleanSchedule(f.schedule);
+  if (type === "payment") {
+    const p = (f.payment ?? {}) as Partial<PaymentConfig>;
+    const amount = n(p.amount);
+    field.payment = {
+      currency: pickOne(p.currency, CURRENCIES) ?? "usd",
+      ...(UUID.test(String(p.connectionId)) ? { connectionId: p.connectionId } : {}),
+      ...(cleanId(p.variable) ? { variable: p.variable } : { amount: amount !== undefined ? Math.max(0, Math.min(100_000, amount)) : 0 }),
+    };
+  }
   if (type === "html" || type === "pdf") field.height = Math.max(40, Math.min(2000, Math.trunc(n(f.height) ?? 400)));
 
   const pf = f.prefill as FormField["prefill"] | undefined;
@@ -665,6 +768,7 @@ export function sanitizeDefinition(raw: unknown): FormDefinition {
     const buttonUrl = safeUrl(e.buttonUrl);
     if (buttonUrl) ending.buttonUrl = buttonUrl;
     if (e.showScore === true) ending.showScore = true;
+    if (e.showPdf === true) ending.showPdf = true;
     endings.push(ending);
   }
 
@@ -711,6 +815,13 @@ export function definitionProblems(def: FormDefinition): string[] {
       if ((field.type === "ranking" || field.type === "matrix") && (field.options?.length ?? 0) < 1) problems.push(`"${field.label}" needs at least one row`);
       if ((field.type === "matrix" || field.type === "table") && (field.columns?.length ?? 0) < 1) problems.push(`"${field.label}" needs at least one column`);
       if ((field.type === "image_block" || field.type === "video" || field.type === "pdf") && !field.src) problems.push(`The ${FIELDS[field.type].label.toLowerCase()} on page ${pi + 1} has nothing to show yet`);
+      if ((field.type === "submission_picker" || field.type === "record_picker") && !field.picker) problems.push(`"${field.label}" has nothing to pick from yet`);
+      if (field.type === "payment") {
+        if (!field.payment?.connectionId) problems.push(`"${field.label}" needs a Stripe account`);
+        if (field.payment?.variable ? !vars.has(field.payment.variable) : !field.payment?.amount) problems.push(`"${field.label}" needs an amount`);
+      }
+      if (field.type === "schedule" && !Object.keys(field.schedule?.hours ?? {}).length) problems.push(`"${field.label}" has no open hours`);
+      if (field.type === "social" && !field.platforms?.length) problems.push(`"${field.label}" doesn't ask for any links`);
       earlier.add(field.id);
     }
     for (const j of page.jumps ?? []) {
@@ -720,6 +831,7 @@ export function definitionProblems(def: FormDefinition): string[] {
       } else if (j.to !== "submit" && pageIds.indexOf(j.to) <= pi) problems.push(`A jump on page ${pi + 1} goes backwards or to a missing page; jumps only go forward`);
     }
   }
+  if (allFields(def).filter((f) => f.type === "payment").length > 1) problems.push("A form can take one payment. Add the prices up in a calculation instead");
   if (!allFields(def).some((f) => isInput(f.type))) problems.push("Add at least one question");
   return problems;
 }

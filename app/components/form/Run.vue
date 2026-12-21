@@ -5,11 +5,14 @@ import type { Answers, FormDefinition, FormField, FormPage, Labels, Respondent }
 import { DEFAULT_LABELS } from "#shared/forms/types";
 import type { Theme } from "#shared/theme/schema";
 import { FIELDS, displayAnswer, isInput } from "#shared/forms/fields";
-import { empty, interpolate, prefillAnswers, validateAnswers, walk } from "#shared/forms/logic";
+import { empty, interpolate, missingMessage, mustAnswer, paymentAmount, prefillAnswers, validateAnswers, walk } from "#shared/forms/logic";
+import { toMinor } from "#shared/forms/money";
+import { toSections } from "#shared/forms/rows";
 import { renderMarkdown } from "#shared/forms/markdown";
 import FormTheme from "./Theme.vue";
 import FieldBlock from "./Field.vue";
-import EndingView from "./Ending.vue";
+import EndingView, { type Booking } from "./Ending.vue";
+import FormSection from "./Section.vue";
 import Progress from "./Progress.vue";
 import ReviewList from "./ReviewList.vue";
 import { RUN, type RunCtx } from "./context";
@@ -36,6 +39,8 @@ export type EndingResult = {
   buttonLabel: string | null;
   buttonUrl: string | null;
   score: { score: number; max: number } | null;
+  pdf?: boolean;
+  bookings?: Booking[];
 };
 
 const props = withDefaults(
@@ -77,7 +82,7 @@ const files = reactive(new Map()) as RunCtx["files"];
 const errors = ref<Record<string, string>>({});
 const formError = ref<string | null>(null);
 
-provide(RUN, reactive({ slug: computed(() => props.form.slug), preview: computed(() => !!props.preview), static: false, labels, keyed: oneByOne, files, headers: visit.headers }) as unknown as RunCtx);
+provide(RUN, reactive({ slug: computed(() => props.form.slug), preview: computed(() => !!props.preview), static: false, labels, keyed: oneByOne, files, headers: visit.headers, answers: () => answers.value, url: props.url, due: (f: FormField) => toMinor(paymentAmount(f, path.value.env), f.payment?.currency ?? "usd") }) as unknown as RunCtx);
 
 function setAnswer(id: string, value: unknown) {
   if (locked.value.has(id)) return;
@@ -97,7 +102,7 @@ const visibleFields = (fields: FormField[]) => fields.filter((f) => f.type !== "
 
 /** Pages layouts move by page; one-at-a-time layouts by item (each block, plus review pages). */
 const items = computed<Item[]>(() =>
-  steps.value.flatMap(({ page, fields }): Item[] => (page.kind === "review" ? [{ key: page.id, page, field: null }] : visibleFields(fields).map((field) => ({ key: field.id, page, field })))),
+  steps.value.flatMap(({ page, fields }): Item[] => (page.kind === "review" ? [{ key: page.id, page, field: null }] : visibleFields(fields).filter((f) => f.type !== "section").map((field) => ({ key: field.id, page, field })))),
 );
 const position = ref<string | null>(null);
 const stops = computed(() => (oneByOne.value ? items.value.map((i) => i.key) : steps.value.map((s) => s.page.id)));
@@ -127,6 +132,7 @@ function start() {
   if (page.value) visit.track("page", page.value.id);
 }
 
+const groups = computed(() => (oneByOne.value ? [{ section: null, fields: item.value?.field ? [item.value.field] : [] }] : toSections(visibleFields(step.value?.fields ?? []))));
 const numbers = computed(() => {
   const asked = theme.value.layout.questionNumbers ? steps.value.flatMap((s) => visibleFields(s.fields)).filter((f) => isInput(f.type)) : [];
   return new Map(asked.map((f, i) => [f.id, i + 1]));
@@ -138,10 +144,14 @@ function fieldError(f: FormField): string | null {
   if (!isInput(f.type)) return null;
   const checked = FIELDS[f.type].validate(answers.value[f.id] ?? null, f, {});
   if ("error" in checked) return checked.error;
-  return checked.value === null && f.required ? (f.type === "consent" ? "Tick this to continue" : "This question is required") : null;
+  if (f.type === "payment" && props.preview) return null;
+  return checked.value === null && mustAnswer(f, path.value.env) ? missingMessage(f) : null;
 }
+const folded = ref(new Set(def.value.pages.flatMap((p) => p.fields).filter((f) => f.type === "section" && f.collapsed).map((f) => f.id)));
+const fold = (id: string, open: boolean) => (folded.value = new Set(open ? [...folded.value].filter((x) => x !== id) : [...folded.value, id]));
 function showErrors(found: Record<string, string>) {
   errors.value = found;
+  for (const { section, fields } of toSections(step.value?.fields ?? [])) if (section && fields.some((f) => found[f.id])) fold(section.id, true);
   const first = Object.keys(found)[0];
   nextTick(() => {
     const el = document.querySelector<HTMLElement>(`[data-field="${first}"]`);
@@ -156,7 +166,7 @@ function next() {
     const problem = field && fieldError(field);
     if (problem) return showErrors({ [field.id]: problem });
   } else if (step.value) {
-    const found = validateAnswers(def.value, answers.value, props.respondent, props.url, {}, step.value.page.id).errors;
+    const found = validateAnswers(def.value, answers.value, props.respondent, props.url, { skipPayments: props.preview }, step.value.page.id).errors;
     if (Object.keys(found).length) return showErrors(found);
     errors.value = {};
   }
@@ -170,7 +180,7 @@ function editFromReview(pageId: string, fieldId: string) {
 /** One at a time, picking an answer is enough to move on. */
 let advance: ReturnType<typeof setTimeout> | undefined;
 function picked(f: FormField) {
-  if (f.type === "multi_choice" || f.type === "multi_select" || f.type === "consent") return;
+  if (f.type === "multi_choice" || f.type === "multi_select" || f.type === "consent" || (f.max ?? 1) > 1) return;
   clearTimeout(advance);
   advance = setTimeout(() => item.value?.field?.id === f.id && !isLast.value && !fieldError(f) && next(), 350);
 }
@@ -235,6 +245,19 @@ function redirect(url: string, delay: number) {
   }, 1000);
 }
 
+async function downloadPdf() {
+  try {
+    const pdf = await $fetch<Blob>(`/api/f/${props.form.slug}/pdf`, { headers: visit.headers(), responseType: "blob" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(pdf);
+    a.download = `${props.form.title}.pdf`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch {
+    notifyError("Couldn't make the PDF. Try again.");
+  }
+}
+
 // ---------- the page around it ----------
 const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 const fieldRefs = new Map<string, { key: (k: string) => void; focus: () => void }>();
@@ -244,6 +267,7 @@ function onKey(e: KeyboardEvent) {
   // Inputs handle their own Enter and mark the event as handled.
   if (e.defaultPrevented) return;
   const target = e.target as HTMLElement;
+  if (target.isContentEditable) return;
   if (target.closest("button, a, .fw-combo, .fw-popup") && e.key === "Enter") return;
   if (stage.value === "cover" && e.key === "Enter") return start();
   if (!oneByOne.value || stage.value !== "form" || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -307,7 +331,7 @@ const answerText = (f: FormField) => (empty(answers.value[f.id]) ? "Skipped" : d
           <div class="fw-nav"><button type="button" class="fw-btn fw-btn-primary" @click="start">{{ def.welcome?.buttonLabel || labels.start }}</button></div>
         </section>
 
-        <EndingView v-else-if="stage === 'done' && result" key="done" :ending="result" :hide-image="split">
+        <EndingView v-else-if="stage === 'done' && result" key="done" :ending="result" :hide-image="split" @pdf="downloadPdf">
           <template #actions><slot name="ending-actions" /></template>
           <p v-if="redirectIn" class="fw-description">Taking you to the next page in {{ redirectIn }}</p>
         </EndingView>
@@ -341,23 +365,27 @@ const answerText = (f: FormField) => (empty(answers.value[f.id]) ? "Skipped" : d
           </template>
 
           <ReviewList v-if="page?.kind === 'review'" :steps="steps.slice(0, steps.findIndex((s) => s.page.id === page!.id))" :answers="answers" :files="files" :pipe="pipe" @edit="editFromReview" />
-          <div v-else class="fw-fields">
-            <FieldBlock
-              v-for="f in oneByOne ? (item?.field ? [item.field] : []) : visibleFields(step?.fields ?? [])"
-              :key="f.id"
-              :ref="(el) => setRef(f.id, el)"
-              :field="oneByOne ? { ...f, width: undefined } : f"
-              :model-value="answers[f.id]"
-              :error="errors[f.id]"
-              :locked="locked.has(f.id)"
-              :number="numbers.get(f.id)"
-              :pipe="pipe"
-              @update:model-value="setAnswer(f.id, $event)"
-              @picked="oneByOne && picked(f)"
-              @enter="oneByOne && next()"
-              @blur="errors[f.id] && !fieldError(f) && clearError(f.id)"
-            />
-          </div>
+          <template v-for="(group, g) in groups" v-else :key="group.section?.id ?? g">
+            <component :is="group.section ? FormSection : 'div'" v-bind="group.section ? { field: group.section, pipe, open: !folded.has(group.section.id), 'onUpdate:open': (v: boolean) => fold(group.section!.id, v) } : {}" class="fw-group">
+              <div class="fw-fields">
+                <FieldBlock
+                  v-for="f in group.fields"
+                  :key="f.id"
+                  :ref="(el) => setRef(f.id, el)"
+                  :field="oneByOne ? { ...f, width: undefined } : f"
+                  :model-value="answers[f.id]"
+                  :error="errors[f.id]"
+                  :locked="locked.has(f.id)"
+                  :number="numbers.get(f.id)"
+                  :pipe="pipe"
+                  @update:model-value="setAnswer(f.id, $event)"
+                  @picked="oneByOne && picked(f)"
+                  @enter="oneByOne && next()"
+                  @blur="errors[f.id] && !fieldError(f) && clearError(f.id)"
+                />
+              </div>
+            </component>
+          </template>
 
           <div v-if="isLast && needsCaptcha" ref="captchaEl" class="fw-captcha" />
           <label class="fw-honeypot" aria-hidden="true">Website <input v-model="honeypot" name="website" tabindex="-1" autocomplete="off" /></label>

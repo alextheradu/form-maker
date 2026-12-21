@@ -27,6 +27,11 @@ export function kindOf(f: FormField): { kind: SourceKind; options?: { id: string
     case "date":
     case "datetime":
       return { kind: "date" };
+    case "social":
+    case "submission_picker":
+    case "record_picker":
+    case "schedule":
+    case "payment":
     case "date_range":
     case "location":
     case "table":
@@ -168,7 +173,7 @@ export function pipeTokens(def: FormDefinition): { token: string; label: string;
   return out;
 }
 
-export const fieldLabel = (f: FormField) => (isInput(f.type) || ["statement", "heading", "banner"].includes(f.type) ? plain(f.label) : FIELDS[f.type].label);
+export const fieldLabel = (f: FormField) => (isInput(f.type) || ["statement", "heading", "banner", "section"].includes(f.type) ? plain(f.label) : FIELDS[f.type].label);
 
 export async function uploadAsset(file: File): Promise<string> {
   const fd = new FormData();

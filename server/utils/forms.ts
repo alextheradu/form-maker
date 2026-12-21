@@ -1,7 +1,8 @@
 import { count, desc, eq, max } from "drizzle-orm";
 import { forms, formVersions, responses, type Form, type User } from "../db/schema";
-import { definitionProblems, RESERVED_SLUGS, sanitizeDefinition, slugify, SLUG } from "../../shared/forms/logic";
-import { DEFAULT_SETTINGS, type FormSettings } from "../../shared/forms/types";
+import { allFields, definitionProblems, RESERVED_SLUGS, sanitizeDefinition, slugify, SLUG } from "../../shared/forms/logic";
+import type { IntegrationType } from "../../shared/integrations";
+import { DEFAULT_SETTINGS, type FormField, type FormSettings } from "../../shared/forms/types";
 import { DEFAULT_THEME, sanitizeTheme } from "../../shared/theme/schema";
 
 /** A free slug based on `want`, adding -2, -3… as needed. */
@@ -18,6 +19,7 @@ export async function uniqueSlug(want: string, exceptFormId?: string) {
 
 export async function createForm(user: User, seed: { title: string; description?: string; definition: unknown; theme?: unknown; settings?: Partial<FormSettings> }) {
   const definition = sanitizeDefinition(seed.definition);
+  await assertPickerAccess(user.id, definition);
   const theme = sanitizeTheme(seed.theme ?? DEFAULT_THEME);
   const settings: FormSettings = { ...DEFAULT_SETTINGS, ...(seed.settings ?? {}), passwordHash: null };
   const title = seed.title.trim().slice(0, 200) || "Untitled form";
@@ -28,9 +30,22 @@ export async function createForm(user: User, seed: { title: string; description?
   return form!;
 }
 
+/** Fields that use an account which has since been disconnected (or was never copied to a duplicate). */
+async function connectionProblems(form: Form): Promise<string[]> {
+  type Use = { f: FormField; type: IntegrationType; id: string; name: string };
+  const uses = allFields(form.definition).flatMap((f): Use[] => {
+    if (f.picker?.from === "airtable") return [{ f, type: "airtable", id: f.picker.connectionId, name: "Airtable account" }];
+    if (f.payment?.connectionId) return [{ f, type: "stripe", id: f.payment.connectionId, name: "Stripe account" }];
+    if (f.schedule?.calendarId) return [{ f, type: "calendar", id: f.schedule.calendarId, name: "calendar" }];
+    return [];
+  });
+  const found = await Promise.all(uses.map(async (u) => ((await connection(form.id, u.type, u.id)) ? [] : [`"${u.f.label}" uses a ${u.name} that isn't connected`])));
+  return found.flat();
+}
+
 /** Freezes the draft into a new version and points the form at it. Opens a draft form. */
 export async function publishForm(form: Form, user: User) {
-  const problems = definitionProblems(form.definition);
+  const problems = [...definitionProblems(form.definition), ...(await connectionProblems(form))];
   if (problems.length) throw createError({ statusCode: 422, statusMessage: "Fix these before publishing", data: { problems } });
   const [{ v } = { v: 0 }] = await db.select({ v: max(formVersions.version) }).from(formVersions).where(eq(formVersions.formId, form.id));
   const [version] = await db

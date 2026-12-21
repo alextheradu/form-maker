@@ -1,10 +1,14 @@
 // Shared shapes for forms. Pure: imported by the database schema, the server and the browser.
 // Answers are keyed by field id, which never changes, so old responses survive edits.
 
+import type { ScheduleConfig, Slot } from "./schedule";
+
 export const FIELD_TYPES = [
   // text
   "short_text",
   "long_text",
+  "rich_text",
+  "password",
   "email",
   "phone",
   "url",
@@ -35,6 +39,11 @@ export const FIELD_TYPES = [
   "location",
   "table",
   "github",
+  "social",
+  "submission_picker",
+  "record_picker",
+  "schedule",
+  "payment",
   "timezone",
   "availability",
   "hidden",
@@ -46,6 +55,7 @@ export const FIELD_TYPES = [
   "video",
   "pdf",
   "html",
+  "section",
   "divider",
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -124,6 +134,20 @@ export const HCA_KEYS = [
 ] as const;
 export type HcaKey = (typeof HCA_KEYS)[number]["key"];
 
+/** Where a record or submission picker gets its choices. Never sent to the person filling it in. */
+export type PickerSource =
+  | { from: "form"; formId: string; labelField: string; detailField?: string; acceptedOnly?: boolean }
+  | { from: "airtable"; connectionId: string; baseId: string; tableId: string; labelField: string; labelName: string; detailField?: string };
+
+export type PaymentConfig = {
+  /** Stripe connection (an integration id). */
+  connectionId?: string;
+  currency: string;
+  /** A fixed amount in whole currency units, or the calculation to read it from. */
+  amount?: number;
+  variable?: string;
+};
+
 export type FormField = {
   /** Stable across edits and versions; answers are keyed by it. */
   id: string;
@@ -194,6 +218,16 @@ export type FormField = {
   /** html, pdf: frame height in px. */
   height?: number;
 
+  /** social: which sites to ask for. */
+  platforms?: string[];
+  /** password: what it has to match. Checked on the server and never sent to the browser. */
+  secret?: string;
+  /** section: starts closed. */
+  collapsed?: boolean;
+  picker?: PickerSource;
+  schedule?: ScheduleConfig;
+  payment?: PaymentConfig;
+
   prefill?: Prefill;
   showIf?: Rule;
 
@@ -242,6 +276,8 @@ export type Ending = {
   buttonLabel?: string;
   buttonUrl?: string;
   showScore?: boolean;
+  /** Offer a PDF copy of the answers. */
+  showPdf?: boolean;
 };
 
 export type Variable = {
@@ -288,6 +324,13 @@ export type DateRangeValue = { start: string; end: string };
 export type LocationValue = { lat: number; lng: number };
 /** table answer: one record per row, column id -> cell text ("yes" for a ticked checkbox). */
 export type TableValue = { rows: Record<string, string>[] };
+
+/** submission_picker, record_picker answer. */
+export type PickValue = { items: { id: string; label: string }[] };
+/** schedule answer. `timezone` is the one the person saw. */
+export type ScheduleValue = Slot & { timezone: string };
+/** payment answer: a Stripe payment, with the amount in the smallest unit. */
+export type PaymentValue = { id: string; amount: number; currency: string };
 
 export const OTHER_PREFIX = "other:";
 

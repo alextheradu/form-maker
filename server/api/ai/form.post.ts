@@ -1,5 +1,5 @@
 // Writes a whole form from a description, then creates it.
-import { newField, newId, opt, refFromLabel, takesOptions } from "../../../shared/forms/fields";
+import { NEEDS_SETUP, newField, newId, opt, refFromLabel, takesOptions } from "../../../shared/forms/fields";
 import { DEFAULT_SETTINGS, FIELD_TYPES, HCA_KEYS, type FormDefinition, type FormField } from "../../../shared/forms/types";
 
 export default defineEventHandler(async (event) => {
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
       id: newId("p_"),
       ...(p.title ? { title: p.title } : {}),
       fields: (p.fields ?? []).slice(0, 60).flatMap((f): FormField[] => {
-        if (!(FIELD_TYPES as readonly string[]).includes(f.type)) return [];
+        if (!(FIELD_TYPES as readonly string[]).includes(f.type) || NEEDS_SETUP.has(f.type)) return [];
         const field: FormField = { ...newField(f.type), label: f.label || "Untitled question" };
         if (f.help) field.help = f.help;
         if (f.ref) field.ref = refFromLabel(f.ref);

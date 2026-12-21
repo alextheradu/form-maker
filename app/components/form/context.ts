@@ -1,5 +1,5 @@
 import type { InjectionKey } from "vue";
-import type { FileRef, Labels } from "#shared/forms/types";
+import type { Answers, FileRef, FormField, Labels } from "#shared/forms/types";
 
 /** What field inputs need from the form around them. */
 export type RunCtx = {
@@ -13,6 +13,11 @@ export type RunCtx = {
   /** Uploaded files' names and sizes by id, so answers can show them. */
   files: Map<string, FileRef & { preview?: string }>;
   headers: () => Record<string, string>;
+  /** Everything answered so far, for inputs the server has to price or look up. */
+  answers: () => Answers;
+  url: Record<string, string>;
+  /** What a payment field charges right now, in the smallest currency unit. */
+  due: (field: FormField) => number;
 };
 export const RUN: InjectionKey<RunCtx> = Symbol("fw-run");
 

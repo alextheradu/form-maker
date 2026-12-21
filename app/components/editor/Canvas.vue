@@ -3,7 +3,9 @@
 // page: a horizontal line means a new row, a vertical one means side by side.
 import { DEFAULT_LABELS, type FormField } from "#shared/forms/types";
 import { FIELDS } from "#shared/forms/fields";
-import { canDropBeside, toRows, type Drop } from "#shared/forms/rows";
+import { makeEnv, paymentAmount } from "#shared/forms/logic";
+import { toMinor } from "#shared/forms/money";
+import { canDropBeside, toRows, toSections, type Drop } from "#shared/forms/rows";
 import { renderMarkdown } from "#shared/forms/markdown";
 import { RUN, type RunCtx } from "~/components/form/context";
 import FormTheme from "~/components/form/Theme.vue";
@@ -14,13 +16,14 @@ const { form, def, page, ending, screen } = editor;
 const theme = computed(() => form.value.theme);
 const split = computed(() => theme.value.layout.mode === "split");
 const labels = computed(() => ({ ...DEFAULT_LABELS, ...form.value.settings.labels }));
-provide(RUN, reactive({ slug: computed(() => form.value.slug), preview: true, static: true, labels, keyed: false, files: new Map(), headers: () => ({}) }) as unknown as RunCtx);
+provide(RUN, reactive({ slug: computed(() => form.value.slug), preview: true, static: true, labels, keyed: false, files: new Map(), headers: () => ({}), answers: () => ({}), url: {}, due: (f: FormField) => toMinor(paymentAmount(f, makeEnv(def.value, {}, { signedIn: false, hca: {} })), f.payment?.currency ?? "usd") }) as unknown as RunCtx);
 
 const pageIndex = computed(() => def.value.pages.findIndex((p) => p.id === page.value?.id));
 const isLastPage = computed(() => pageIndex.value === def.value.pages.length - 1);
 const showsTitle = computed(() => pageIndex.value === 0 && !def.value.welcome?.enabled);
 const shown = computed(() => (page.value?.fields ?? []).filter((f) => f.type !== "hidden"));
 const hidden = computed(() => (page.value?.fields ?? []).filter((f) => f.type === "hidden"));
+const inSection = computed(() => new Set(toSections(shown.value).flatMap((g) => (g.section ? g.fields.map((f) => f.id) : []))));
 const rowStarts = computed(() => new Map(toRows(shown.value).map((r, i) => [r[0]!.id, i])));
 
 const buttonLabel = computed({
@@ -31,7 +34,7 @@ const buttonLabel = computed({
   },
 });
 const panelImage = computed(() => (screen.value.kind === "cover" ? def.value.welcome?.image : screen.value.kind === "ending" ? ending.value?.image : page.value?.image) ?? null);
-const endingView = computed(() => ending.value && { title: ending.value.title, html: renderMarkdown(ending.value.body), image: ending.value.image ?? null, buttonLabel: ending.value.buttonLabel ?? null, buttonUrl: ending.value.buttonUrl ?? null, score: ending.value.showScore ? { score: 0, max: 0 } : null });
+const endingView = computed(() => ending.value && { title: ending.value.title, html: renderMarkdown(ending.value.body), image: ending.value.image ?? null, buttonLabel: ending.value.buttonLabel ?? null, buttonUrl: ending.value.buttonUrl ?? null, score: ending.value.showScore ? { score: 0, max: 0 } : null, pdf: ending.value.showPdf });
 
 // ---------- dropping ----------
 const grid = useTemplateRef("grid");
@@ -116,7 +119,7 @@ defineExpose({ openAdd: () => (addOpen.value = page.value?.kind !== "review" && 
             <div ref="grid" class="fw-fields relative">
               <template v-for="f in shown" :key="f.id">
                 <EditorInsert v-if="rowStarts.has(f.id)" @pick="add($event, rowStarts.get(f.id))" />
-                <EditorBlock :field="f" />
+                <EditorBlock :field="f" :in-section="inSection.has(f.id)" />
               </template>
               <div v-if="drop" class="canvas-drop" :style="drop.line" />
               <p v-if="!shown.length" class="canvas-hint">Drag a field here, or click one on the left</p>

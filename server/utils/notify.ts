@@ -6,9 +6,10 @@ import { eq } from "drizzle-orm";
 import nodemailer, { type Transporter } from "nodemailer";
 import { responseEvents, webhookDeliveries, type Form, type FormVersion, type Response, type User } from "../db/schema";
 import { allFields } from "../../shared/forms/logic";
+import { toIcs } from "../../shared/forms/schedule";
 import { displayAnswer, exportValue, isInput } from "../../shared/forms/fields";
 import { defaultMessage, renderMessage, renderPlain } from "../../shared/forms/messages";
-import { STATUS_LABEL, type FileRef, type FormDefinition, type MessageKind, type WebhookEvent } from "../../shared/forms/types";
+import { STATUS_LABEL, type FileRef, type FormDefinition, type MessageKind, type ScheduleValue, type WebhookEvent } from "../../shared/forms/types";
 
 // ---------- Slack ----------
 
@@ -55,10 +56,11 @@ async function slackPost(form: Form, text: string) {
 
 let mailer: Transporter | null = null;
 export const emailEnabled = () => !!(env.smtp.url && env.smtp.from);
-export async function sendEmail(to: string | string[], subject: string, text: string) {
+type Attachment = { filename: string; content: string; contentType: string };
+export async function sendEmail(to: string | string[], subject: string, text: string, attachments: Attachment[] = []) {
   if (!emailEnabled()) return false;
   mailer ??= nodemailer.createTransport(env.smtp.url);
-  await mailer.sendMail({ from: env.smtp.from, to, subject, text });
+  await mailer.sendMail({ from: env.smtp.from, to, subject, text, attachments });
   return true;
 }
 
@@ -129,6 +131,15 @@ async function fireWebhooks(form: Form, event: WebhookEvent, def: FormDefinition
   await Promise.all(hooks.map((h) => deliverWebhook(form, h, event, payload, r.id)));
 }
 
+/** Calendar files for any time that was booked. */
+function invites(form: Form, def: FormDefinition, r: Response): Attachment[] {
+  return allFields(def).flatMap((f) => {
+    const v = f.type === "schedule" ? (r.answers[f.id] as ScheduleValue | undefined) : undefined;
+    if (!v) return [];
+    return [{ filename: "invite.ics", contentType: "text/calendar; charset=utf-8", content: toIcs({ ...v, uid: `${r.id}-${f.id}@formwork`, title: form.title, location: f.schedule?.location }) }];
+  });
+}
+
 // ---------- what happens on submit ----------
 
 export async function onSubmitted(form: Form, version: FormVersion, r: Response, user: User | null, files: Map<string, FileRef>, firstSubmit: boolean) {
@@ -148,7 +159,7 @@ export async function onSubmitted(form: Form, version: FormVersion, r: Response,
     }
     if (s.notifyEmails.length) {
       tasks.push(
-        sendEmail(s.notifyEmails, `New response: ${form.title}`, `${who} filled in ${form.title}.\n\n${answerLines(def, r, files).join("\n")}\n\nOpen it: ${adminLink(form, r)}`).catch((e) =>
+        sendEmail(s.notifyEmails, `New response: ${form.title}`, `${who} filled in ${form.title}.\n\n${answerLines(def, r, files).join("\n")}\n\nOpen it: ${adminLink(form, r)}`, invites(form, def, r)).catch((e) =>
           console.error("[notify] owner email", e.message),
         ),
       );
@@ -171,7 +182,7 @@ export async function onSubmitted(form: Form, version: FormVersion, r: Response,
       if (to) {
         const ctx = { name: r.snapshot?.name ?? null, form: form.title, reviewerSlackId: null, note: null, link: formLink(form) };
         const body = renderPlain(ec.body, ctx) + (ec.includeAnswers ? `\n\n${answerLines(def, r, files).join("\n")}` : "");
-        tasks.push(sendEmail(to, renderPlain(ec.subject, ctx), body).catch((e) => console.error("[notify] confirmation email", e.message)));
+        tasks.push(sendEmail(to, renderPlain(ec.subject, ctx), body, invites(form, def, r)).catch((e) => console.error("[notify] confirmation email", e.message)));
       }
     }
   }

@@ -1,6 +1,7 @@
 // What this browser remembers about filling in a form: the token that owns anonymous responses,
 // a visit id for analytics, and a local copy of answers in case the tab closes.
-import type { Answers } from "#shared/forms/types";
+import type { Answers, FormDefinition } from "#shared/forms/types";
+import { withoutPasswords } from "#shared/forms/logic";
 
 const KEEP_LOCAL_MS = 7 * 86_400_000;
 const random = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => (b % 36).toString(36)).join("");
@@ -13,7 +14,7 @@ function remembered(storage: Storage, key: string, make: () => string) {
   return fresh;
 }
 
-export function useVisit(form: () => { id: string; slug: string; versionId?: string | null }, opts: { live: () => boolean; saveDrafts: () => boolean }) {
+export function useVisit(form: () => { id: string; slug: string; definition: FormDefinition; versionId?: string | null }, opts: { live: () => boolean; saveDrafts: () => boolean }) {
   const visitor = () => remembered(sessionStorage, "fw_visitor", () => random(12));
   const headers = (): Record<string, string> => (import.meta.client ? { "x-fw-token": remembered(localStorage, "fw_token", () => random(32)), "x-fw-visitor": visitor() } : {});
   const localKey = () => `fw:${form().id}:${form().versionId ?? "draft"}`;
@@ -34,7 +35,8 @@ export function useVisit(form: () => { id: string; slug: string; versionId?: str
     if (opts.live() && opts.saveDrafts()) $fetch(`/api/f/${form().slug}/draft`, { method: "POST", headers: headers(), body: { answers } }).catch(() => {});
   }, 1500);
 
-  function remember(answers: Answers) {
+  function remember(all: Answers) {
+    const answers = withoutPasswords(form().definition, all);
     if (!startedAt.value) {
       startedAt.value = new Date().toISOString();
       track("start");

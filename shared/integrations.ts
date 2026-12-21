@@ -1,6 +1,7 @@
-// Integrations a form can send responses to. Shared between the Integrate tab and the server.
+// Accounts a form is connected to: places responses go (Airtable, Discord) and services fields use
+// (Airtable records, Stripe, a calendar). Shared between the Integrate tab, the editor and the server.
 
-export const INTEGRATION_TYPES = ["airtable", "discord"] as const;
+export const INTEGRATION_TYPES = ["airtable", "discord", "stripe", "calendar"] as const;
 export type IntegrationType = (typeof INTEGRATION_TYPES)[number];
 
 /** What an Airtable column is filled with: a question's id, or something about the response itself. */
@@ -14,16 +15,20 @@ export const RESPONSE_COLUMNS = [
   { key: "meta:link", label: "Link to the response" },
 ] as const;
 
+/** Without a table it only feeds record pickers, and responses aren't sent anywhere. */
 export type AirtableConfig = {
   baseId: string;
   baseName: string;
   tableId: string;
   tableName: string;
   /** Airtable field id or name -> what goes in it (a question id or a RESPONSE_COLUMNS key). */
-  mapping: { column: string; source: string }[];
+  mapping: { column: string; source: string; linked?: boolean }[];
 };
 export type DiscordConfig = { mention: string; includeAnswers: boolean };
-export type IntegrationConfig = AirtableConfig | DiscordConfig;
+/** The publishable key goes to the browser by design; the secret key is stored encrypted. */
+export type StripeConfig = { publishableKey: string };
+export type CalendarConfig = { name: string };
+export type IntegrationConfig = AirtableConfig | DiscordConfig | StripeConfig | CalendarConfig;
 
 export type IntegrationView = {
   id: string;
@@ -40,11 +45,12 @@ export function cleanAirtableConfig(raw: unknown): AirtableConfig | null {
   const r = (raw ?? {}) as Partial<AirtableConfig>;
   const baseId = str(r.baseId, 40);
   const tableId = str(r.tableId, 40);
+  if (!baseId && !tableId) return { baseId, tableId, baseName: "", tableName: "", mapping: [] };
   if (!/^app[A-Za-z0-9]{8,24}$/.test(baseId) || !/^tbl[A-Za-z0-9]{8,24}$/.test(tableId)) return null;
   const mapping = (Array.isArray(r.mapping) ? r.mapping : []).slice(0, 200).flatMap((m) => {
     const column = str(m?.column, 200);
     const source = str(m?.source, 60);
-    return column && /^(f_[a-z0-9]{1,24}|meta:[a-z_]{1,30})$/.test(source) ? [{ column, source }] : [];
+    return column && /^(f_[a-z0-9]{1,24}|meta:[a-z_]{1,30})$/.test(source) ? [{ column, source, ...(m?.linked === true ? { linked: true } : {}) }] : [];
   });
   return { baseId, tableId, baseName: str(r.baseName, 200), tableName: str(r.tableName, 200), mapping };
 }
@@ -56,3 +62,13 @@ export function cleanDiscordConfig(raw: unknown): DiscordConfig {
 }
 
 export const DISCORD_WEBHOOK = /^https:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+$/;
+
+export const cleanStripeConfig = (raw: unknown): StripeConfig | null => {
+  const publishableKey = str((raw as Partial<StripeConfig> | null)?.publishableKey, 300);
+  return /^pk_(test|live)_\w{10,}$/.test(publishableKey) ? { publishableKey } : null;
+};
+export const STRIPE_SECRET = /^(sk|rk)_(test|live)_\w{10,}$/;
+export const cleanCalendarConfig = (raw: unknown): CalendarConfig => ({ name: str((raw as Partial<CalendarConfig> | null)?.name, 100) || "Calendar" });
+
+export const cleanConfig = (type: IntegrationType, raw: unknown): IntegrationConfig | null =>
+  type === "airtable" ? cleanAirtableConfig(raw) : type === "discord" ? cleanDiscordConfig(raw) : type === "stripe" ? cleanStripeConfig(raw) : cleanCalendarConfig(raw);

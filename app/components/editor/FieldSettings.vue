@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { HCA_KEYS, type FieldWidth, type FormField, type Prefill } from "#shared/forms/types";
+import { SOCIALS } from "#shared/forms/social";
 import { FIELDS, hasOptions, isInput, isQuizzable, isUpload, takesOptions } from "#shared/forms/fields";
 
 const props = defineProps<{ field: FormField }>();
@@ -98,7 +99,7 @@ const SOURCES = [
   { label: "URL parameter", value: "url" },
   { label: "Hack Club account", value: "hca" },
 ];
-const canPrefill = computed(() => input.value && !isUpload(f.value.type) && !["table", "matrix", "ranking", "availability", "location", "date_range"].includes(f.value.type));
+const canPrefill = computed(() => input.value && !isUpload(f.value.type) && !["table", "social", "password", "submission_picker", "record_picker", "schedule", "payment", "matrix", "ranking", "availability", "location", "date_range"].includes(f.value.type));
 function setSource(source: string) {
   if (source === "none") return set({ prefill: undefined });
   const start: Record<string, string> = { default: "", url: f.value.ref ?? "ref", hca: f.value.type === "email" ? "email" : f.value.type === "address" ? "address" : f.value.type === "phone" ? "phone" : "name" };
@@ -130,7 +131,7 @@ const correct = computed<string | string[] | undefined>({
     <PanelSection title="General">
       <EditorRichInput v-if="!['divider', 'image_block', 'video', 'pdf', 'html'].includes(f.type)" :label="input ? 'Label' : 'Text'" :rows="input ? 1 : 3" :model-value="f.label" @update:model-value="set({ label: $event ?? '' })" />
       <EditorRichInput v-if="visible" v-model="help" label="Caption" placeholder="Extra detail under the label" :rows="1" />
-      <UFormField v-if="['short_text', 'long_text', 'email', 'phone', 'url', 'github', 'number', 'dropdown', 'multi_select'].includes(f.type)" label="Placeholder"><UInput v-model="placeholder" /></UFormField>
+      <UFormField v-if="['short_text', 'long_text', 'email', 'phone', 'url', 'github', 'number', 'dropdown', 'multi_select', 'password', 'submission_picker', 'record_picker'].includes(f.type)" label="Placeholder"><UInput v-model="placeholder" /></UFormField>
       <PanelToggle v-if="visible" v-model="required" label="Required" />
       <PanelToggle v-if="visible" label="Show label" :model-value="!f.hideLabel" @update:model-value="set({ hideLabel: !$event })" />
 
@@ -138,6 +139,11 @@ const correct = computed<string | string[] | undefined>({
         <UFormField label="Size"><USelect :model-value="f.size ?? 'md'" :items="[...SIZES]" @update:model-value="set({ size: $event })" /></UFormField>
         <UFormField label="Align"><UTabs :model-value="f.align ?? 'left'" :items="[...ALIGN]" :content="false" size="xs" color="neutral" @update:model-value="set({ align: $event as 'left' })" /></UFormField>
       </div>
+      <template v-if="f.type === 'section'">
+        <EditorRichInput v-model="help" label="Caption" :rows="1" />
+        <PanelToggle label="Start closed" :model-value="f.collapsed" @update:model-value="set({ collapsed: $event })" />
+        <p class="text-xs text-muted">Holds every field after it, until the next section or a divider.</p>
+      </template>
       <UFormField v-if="f.type === 'banner'" label="Style"><USelect :model-value="f.tone ?? 'info'" :items="[...TONES]" @update:model-value="set({ tone: $event })" /></UFormField>
       <template v-if="f.type === 'image_block'">
         <PanelMedia v-model="src" label="Image" />
@@ -159,6 +165,12 @@ const correct = computed<string | string[] | undefined>({
       </template>
     </PanelSection>
 
+    <PanelSection v-if="f.type === 'submission_picker' || f.type === 'record_picker'" title="Choices"><EditorPickerSettings :field="f" /></PanelSection>
+    <PanelSection v-if="f.type === 'schedule'" title="Times"><EditorScheduleSettings :field="f" /></PanelSection>
+    <PanelSection v-if="f.type === 'payment'" title="Payment"><EditorPaymentSettings :field="f" /></PanelSection>
+    <PanelSection v-if="f.type === 'social'" title="Sites">
+      <UCheckboxGroup :model-value="f.platforms ?? []" :items="SOCIALS.map((x) => ({ label: x.label, value: x.key as string }))" size="sm" @update:model-value="set({ platforms: $event as string[] })" />
+    </PanelSection>
     <PanelSection v-if="takesOptions(f.type) && f.options" :title="f.type === 'matrix' ? 'Rows' : f.type === 'consent' ? 'Statements' : 'Options'">
       <EditorOptionsEditor :field="f" list="options" :images="f.type === 'single_choice' || f.type === 'multi_choice'" :points="hasOptions(f.type) && !!f.options.some((o) => o.points !== undefined)" />
       <PanelToggle v-if="f.type === 'single_choice' || f.type === 'multi_choice'" label="Allow other" description="Adds an option people fill in themselves." :model-value="f.allowOther" @update:model-value="set({ allowOther: $event })" />
@@ -177,8 +189,8 @@ const correct = computed<string | string[] | undefined>({
       </div>
     </PanelSection>
 
-    <PanelSection v-if="['short_text', 'long_text', 'number', 'slider', 'scale', 'rating', 'multi_choice', 'multi_select', 'file', 'date', 'datetime', 'date_range', 'address', 'consent', 'availability'].includes(f.type)" title="Validation and format">
-      <div v-if="['short_text', 'long_text', 'number', 'slider', 'multi_choice', 'multi_select'].includes(f.type)" class="grid grid-cols-2 gap-3">
+    <PanelSection v-if="['short_text', 'long_text', 'rich_text', 'password', 'number', 'slider', 'scale', 'rating', 'multi_choice', 'multi_select', 'file', 'date', 'datetime', 'date_range', 'address', 'consent', 'availability'].includes(f.type)" title="Validation and format">
+      <div v-if="['short_text', 'long_text', 'rich_text', 'number', 'slider', 'multi_choice', 'multi_select'].includes(f.type)" class="grid grid-cols-2 gap-3">
         <UFormField :label="f.type.endsWith('text') ? 'Min length' : f.type.startsWith('multi') ? 'Pick at least' : 'Minimum'"><PanelNum v-model="min" /></UFormField>
         <UFormField :label="f.type.endsWith('text') ? 'Max length' : f.type.startsWith('multi') ? 'Pick at most' : 'Maximum'"><PanelNum v-model="max" /></UFormField>
         <template v-if="f.type === 'number' || f.type === 'slider'">
@@ -188,6 +200,7 @@ const correct = computed<string | string[] | undefined>({
           <UFormField label="Suffix"><UInput v-model="suffix" placeholder="kg" /></UFormField>
         </template>
       </div>
+      <UFormField v-if="f.type === 'password'" label="Has to match" description="Leave empty to accept anything. Checked when the form is submitted, and what people type is never saved."><UInput :model-value="f.secret ?? ''" @update:model-value="set({ secret: String($event) })" /></UFormField>
       <template v-if="f.type === 'short_text'">
         <UFormField label="Pattern" description="A regular expression the whole answer has to match."><UInput :model-value="f.pattern ?? ''" class="font-mono" placeholder="[A-Z]{3}-\d+" @update:model-value="set({ pattern: String($event) })" /></UFormField>
         <UFormField v-if="f.pattern" label="Message when it doesn't match"><UInput :model-value="f.patternMessage ?? ''" @update:model-value="set({ patternMessage: String($event) })" /></UFormField>

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // A response, question by question. Scored questions carry stars for reviewers.
-import type { Answers, FileRef, FormDefinition, FormField, TableValue } from "#shared/forms/types";
+import type { Answers, FileRef, FormDefinition, FormField, PaymentValue, ScheduleValue, TableValue } from "#shared/forms/types";
 import { displayAnswer, fmtBytes, isInput, isUpload } from "#shared/forms/fields";
 import { empty } from "#shared/forms/logic";
-import { stripMarkdown } from "#shared/forms/markdown";
+import { renderMarkdown, stripMarkdown } from "#shared/forms/markdown";
+import { SOCIALS } from "#shared/forms/social";
+import { fmtSlot } from "#shared/forms/schedule";
 
 type StoredFile = FileRef & { url: string };
 const props = defineProps<{
@@ -26,6 +28,7 @@ const isFolded = (f: FormField) => !!props.folded && f.id in props.folded && !re
 const valueOf = (f: FormField) => props.answers[f.id] ?? (revealed.value.has(f.id) ? props.folded?.[f.id] : undefined);
 const filesOf = (f: FormField) => ([valueOf(f) ?? []].flat() as string[]).flatMap((id) => (fileMap.value.has(id) ? [fileMap.value.get(id)!] : []));
 const pages = computed(() => props.definition.pages.map((p) => ({ ...p, fields: p.fields.filter((f) => isInput(f.type) && (f.type !== "hidden" || !empty(valueOf(f)))) })).filter((p) => p.fields.length));
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const isLink = (f: FormField) => f.type === "url" || f.type === "github";
 const average = (xs: number[] | undefined) => (xs?.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 </script>
@@ -50,6 +53,13 @@ const average = (xs: number[] | undefined) => (xs?.length ? xs.reduce((a, b) => 
             <a v-else-if="isLink(f)" :href="String(valueOf(f))" target="_blank" rel="noopener noreferrer nofollow" class="break-all text-primary hover:underline">{{ valueOf(f) }}</a>
             <a v-else-if="f.type === 'email'" :href="`mailto:${valueOf(f)}`" class="text-primary hover:underline">{{ valueOf(f) }}</a>
             <span v-else-if="f.type === 'color'" class="flex items-center gap-2"><i class="size-4 rounded border border-default" :style="{ background: String(valueOf(f)) }" />{{ valueOf(f) }}</span>
+            <div v-else-if="f.type === 'rich_text'" class="fw-md" v-html="renderMarkdown(String(valueOf(f)))" />
+            <ul v-else-if="f.type === 'social'" class="grid gap-1">
+              <li v-for="[key, link] in Object.entries(valueOf(f) as Record<string, string>)" :key="key" class="flex items-center gap-2"><UIcon :name="SOCIALS.find((x) => x.key === key)?.icon ?? 'i-lucide-link'" class="size-4 text-muted" /><a :href="link" target="_blank" rel="noopener noreferrer nofollow" class="break-all text-primary hover:underline">{{ link }}</a></li>
+            </ul>
+            <template v-else-if="f.type === 'schedule'">{{ fmtSlot(valueOf(f) as ScheduleValue, zone) }}</template>
+            <template v-else-if="f.type === 'payment'">{{ displayAnswer(f, valueOf(f)) }} <span class="text-muted">{{ (valueOf(f) as PaymentValue).id }}</span></template>
+            <span v-else-if="f.type === 'password'" class="text-muted">Entered (passwords aren't saved)</span>
             <div v-else-if="f.type === 'table'" class="overflow-x-auto">
               <table class="w-full border border-default text-left">
                 <thead class="bg-elevated/60 text-xs"><tr><th v-for="c in f.columns" :key="c.id" class="px-2.5 py-1.5 font-medium">{{ c.label }}</th></tr></thead>

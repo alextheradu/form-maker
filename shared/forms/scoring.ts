@@ -35,19 +35,18 @@ export function cleanParts(def: FormDefinition, raw: unknown): ScoreParts {
   return out;
 }
 
-/** The definition the person filling it in gets: no rubric, scoring flags or quiz answers. */
+/** Settings that are nobody's business but the form's team. */
+const PRIVATE = ["scored", "rubric", "weight", "identifying", "secret", "picker"] as const;
+
+/** The definition the person filling it in gets. */
 export function publicDefinition(def: FormDefinition): FormDefinition {
   return {
     ...def,
     pages: def.pages.map((p) => ({
       ...p,
       fields: p.fields.map((f) => {
-        if (f.scored === undefined && f.rubric === undefined && f.weight === undefined && f.identifying === undefined) return f;
         const rest = { ...f };
-        delete rest.scored;
-        delete rest.rubric;
-        delete rest.weight;
-        delete rest.identifying;
+        for (const k of PRIVATE) delete rest[k];
         return rest;
       }),
     })),
@@ -75,5 +74,5 @@ export function redact(text: string, names: string[]) {
 }
 
 /** Answers that point straight at who someone is. Blind review folds them away until you ask. */
-export const IDENTIFYING_TYPES = new Set(["email", "phone", "github", "address", "url", "file", "signature", "audio", "location", "hidden"]);
+export const IDENTIFYING_TYPES = new Set(["email", "phone", "github", "address", "url", "social", "file", "signature", "audio", "location", "hidden"]);
 export const isIdentifying = (f: FormField) => f.identifying === true || IDENTIFYING_TYPES.has(f.type) || f.prefill?.source === "hca";

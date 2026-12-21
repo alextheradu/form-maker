@@ -48,7 +48,7 @@ const code = computed(() => {
 });
 
 // ---------- prefilled link ----------
-const SKIP = ["file", "signature", "audio", "matrix", "ranking", "availability", "address", "table", "location", "date_range"];
+const SKIP = ["password", "social", "submission_picker", "record_picker", "schedule", "payment", "file", "signature", "audio", "matrix", "ranking", "availability", "address", "table", "location", "date_range"];
 const fields = computed(() => allFields(form.value!.definition).filter((f) => isInput(f.type) && f.ref && !SKIP.includes(f.type)));
 const values = ref<Record<string, string>>({});
 const prefilled = computed(() => {

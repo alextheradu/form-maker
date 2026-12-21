@@ -1,14 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runFormula, formulaError } from "../shared/forms/calc";
-import { walk, validateAnswers, interpolate, sanitizeDefinition, definitionProblems, pickEnding, prefillAnswers, pruneDraft, sanitizeSettings } from "../shared/forms/logic";
-import { canDropBeside, moveField, removeField, toRows } from "../shared/forms/rows";
+import { walk, validateAnswers, interpolate, sanitizeDefinition, definitionProblems, pickEnding, prefillAnswers, pruneDraft, sanitizeSettings, withoutPasswords } from "../shared/forms/logic";
+import { busyTimes } from "../server/utils/ical";
+import { toMarkdown } from "../app/components/form/richtext";
+import { defaultSchedule, openSlots, possibleSlots, toIcs } from "../shared/forms/schedule";
+import { publicDefinition } from "../shared/forms/scoring";
+import { socialLink } from "../shared/forms/social";
+import { canDropBeside, moveField, removeField, toRows, toSections } from "../shared/forms/rows";
 import { displayAnswer } from "../shared/forms/fields";
 import { fromTemplate } from "../shared/forms/templates";
 import { DEFAULT_THEME, sanitizeTheme, sanitizeCss } from "../shared/theme/schema";
 import { scopeCss, themeVars } from "../shared/theme/css";
 import { PRESETS } from "../shared/theme/presets";
-import { renderMarkdown } from "../shared/forms/markdown";
+import { renderMarkdown, stripMarkdown } from "../shared/forms/markdown";
 import type { FormField, Respondent } from "../shared/forms/types";
 
 const anon: Respondent = { signedIn: false, hca: {} };
@@ -191,4 +196,90 @@ test("rows: columns form, rebalance and close up", () => {
   const four = ["w", "x", "y", "z"].map((id) => f(id, { width: "quarter" }));
   assert.equal(canDropBeside(four, f("n"), "f_w"), false);
   assert.equal(canDropBeside(four, four[0]!, "f_z"), true);
+});
+
+test("schedule: zones, clock changes, bookings and busy time", () => {
+  const c = { ...defaultSchedule("America/New_York"), duration: 60, notice: 0, days: 3, hours: { 0: ["09:00", "12:00"] as [string, string] } };
+  // Sunday 8 March 2026: New York clocks jump from UTC-5 to UTC-4 at 2am.
+  const now = Date.parse("2026-03-07T12:00:00Z");
+  const iso = (xs: { start: number }[]) => xs.map((s) => new Date(s.start).toISOString().slice(0, 16));
+  assert.deepEqual(iso(possibleSlots(c, now)), ["2026-03-08T13:00", "2026-03-08T14:00", "2026-03-08T15:00"]);
+  const at = (h: number, len = 1) => ({ start: Date.parse(`2026-03-08T${h}:00:00Z`), end: Date.parse(`2026-03-08T${h + len}:00:00Z`) });
+  assert.deepEqual(iso(openSlots(c, [at(14)], [], now)), ["2026-03-08T13:00", "2026-03-08T15:00"]);
+  assert.deepEqual(iso(openSlots({ ...c, capacity: 2 }, [at(14)], [], now)).length, 3);
+  assert.deepEqual(iso(openSlots(c, [], [{ start: Date.parse("2026-03-08T13:30Z"), end: Date.parse("2026-03-08T14:30Z") }], now)), ["2026-03-08T15:00"]);
+  assert.deepEqual(iso(openSlots({ ...c, buffer: 30 }, [at(13)], [], now)), ["2026-03-08T14:30"]);
+  assert.match(toIcs({ uid: "a", title: "Chat; now", start: "2026-03-08T13:00:00.000Z", end: "2026-03-08T14:00:00.000Z" }), /DTSTART:20260308T130000Z\r\nDTEND:20260308T140000Z\r\nSUMMARY:Chat\\; now/);
+});
+
+test("social links, pickers, payments, passwords", () => {
+  assert.equal(socialLink("github", "@zrl"), "https://github.com/zrl");
+  assert.equal(socialLink("instagram", "https://instagram.com/starthackclub"), "https://instagram.com/starthackclub");
+  assert.equal(socialLink("instagram", "https://evil.example/starthackclub"), null);
+  assert.equal(socialLink("website", "hackclub.com"), "https://hackclub.com/");
+  assert.equal(socialLink("website", "javascript:alert(1)"), null);
+  const def = sanitizeDefinition({
+    variables: [{ id: "v_t", name: "total", formula: "qty * 5" }],
+    pages: [
+      {
+        id: "p_a",
+        fields: [
+          { id: "f_q", type: "number", label: "Qty", ref: "qty" },
+          { id: "f_pay", type: "payment", label: "Pay", required: true, payment: { currency: "usd", variable: "v_t", connectionId: "nope" } },
+          { id: "f_pw", type: "password", label: "Code", secret: "frog" },
+          { id: "f_pick", type: "submission_picker", label: "Team", picker: { formId: "00000000-0000-4000-8000-000000000000", labelField: "f_x" } },
+          { id: "f_s", type: "section", label: "More", collapsed: true },
+          { id: "f_r", type: "rich_text", label: "Bio" },
+          { id: "f_d", type: "divider", label: "" },
+          { id: "f_e", type: "email", label: "Email" },
+        ],
+      },
+    ],
+  });
+  const by = (id: string) => def.pages[0]!.fields.find((f) => f.id === id)!;
+  assert.equal(by("f_pay").payment!.connectionId, undefined);
+  assert.deepEqual(toSections(def.pages[0]!.fields).map((g) => [g.section?.id ?? null, g.fields.map((f) => f.id)]), [[null, ["f_q", "f_pay", "f_pw", "f_pick"]], ["f_s", ["f_r"]], [null, ["f_d", "f_e"]]]);
+  // Nothing to pay, nothing required; then a total appears.
+  assert.deepEqual(validateAnswers(def, {}, anon).errors, {});
+  assert.deepEqual(Object.keys(validateAnswers(def, { f_q: 2 }, anon).errors), ["f_pay"]);
+  assert.deepEqual(validateAnswers(def, { f_q: 2 }, anon, {}, { skipPayments: true }).errors, {});
+  const shown = publicDefinition(def).pages[0]!.fields;
+  assert.ok(!JSON.stringify(shown).includes("frog") && !shown.some((f) => f.picker));
+  assert.deepEqual(withoutPasswords(def, { f_pw: "frog", f_q: 1 }, true), { f_pw: true, f_q: 1 });
+  assert.equal(pruneDraft(def, { f_pw: "frog" }).f_pw, undefined);
+  assert.equal(displayAnswer(by("f_pay"), { id: "pi_123456", amount: 1050, currency: "usd" }), "$10.50");
+});
+
+test("rich text round trip stays safe", () => {
+  const p = (...content: object[]) => ({ type: "paragraph", content });
+  const t = (text: string, ...marks: object[]) => ({ type: "text", text, marks });
+  const md = toMarkdown({
+    type: "doc",
+    content: [
+      { type: "heading", attrs: { level: 2 }, content: [t("Hi")] },
+      p(t("a "), t("bold ", { type: "bold" }), t("5*3 <b>x</b> "), t("site", { type: "link", attrs: { href: "https://hackclub.com" } })),
+      { type: "orderedList", content: [{ type: "listItem", content: [p(t("one"))] }, { type: "listItem", content: [p(t("two"))] }] },
+      p(t("- not a list")),
+    ],
+  });
+  assert.equal(md, "## Hi\n\na **bold** 5\\*3 <b>x</b> [site](https://hackclub.com)\n\n1. one\n2. two\n\n\\- not a list");
+  assert.equal(renderMarkdown(md), '<h3>Hi</h3><p>a <strong>bold</strong> 5*3 &lt;b&gt;x&lt;/b&gt; <a href="https://hackclub.com" target="_blank" rel="noopener noreferrer">site</a></p><ol><li>one</li><li>two</li></ol><p>- not a list</p>');
+  assert.equal(stripMarkdown(md), "Hi\n\na bold 5*3 <b>x</b> site\n\n1. one\n2. two\n\n- not a list");
+});
+
+test("calendar feeds: time zones, repeats, exceptions, free and all-day events", () => {
+  const event = (...lines: string[]) => ["BEGIN:VEVENT", "DTSTAMP:20260101T000000Z", ...lines, "END:VEVENT"].join("\r\n");
+  const feed = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//t//t//EN",
+    "BEGIN:VTIMEZONE\r\nTZID:America/New_York\r\nBEGIN:STANDARD\r\nDTSTART:20251102T020000\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\nEND:STANDARD\r\nEND:VTIMEZONE",
+    event("UID:standup", "DTSTART;TZID=America/New_York:20260105T090000", "DTEND;TZID=America/New_York:20260105T093000", "RRULE:FREQ=DAILY;COUNT=4", "EXDATE;TZID=America/New_York:20260106T090000", "SUMMARY:Standup"),
+    event("UID:standup", "RECURRENCE-ID;TZID=America/New_York:20260107T090000", "DTSTART;TZID=America/New_York:20260107T110000", "DTEND;TZID=America/New_York:20260107T113000", "SUMMARY:Moved"),
+    event("UID:lunch", "DTSTART:20260105T170000Z", "DTEND:20260105T180000Z", "TRANSP:TRANSPARENT", "SUMMARY:Free"),
+    event("UID:off", "DTSTART;VALUE=DATE:20260109", "DTEND;VALUE=DATE:20260110", "SUMMARY:Day off"),
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const busy = busyTimes(feed, Date.parse("2026-01-01"), Date.parse("2026-02-01"), "America/New_York").map((b) => `${new Date(b.start).toISOString().slice(5, 16)} ${(b.end - b.start) / 60000}`);
+  assert.deepEqual(busy, ["01-05T14:00 30", "01-07T16:00 30", "01-08T14:00 30", "01-09T05:00 1440"]);
 });

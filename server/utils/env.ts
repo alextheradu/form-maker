@@ -77,6 +77,10 @@ export const env = {
   get airtableApiUrl() {
     return url("AIRTABLE_API_URL", "https://api.airtable.com/v0");
   },
+  /** Stripe's API, and the script that draws its card form in the browser. */
+  get stripe() {
+    return { apiUrl: url("STRIPE_API_URL", "https://api.stripe.com/v1"), scriptUrl: url("STRIPE_JS_URL", "https://js.stripe.com/v3") };
+  },
   get smtp() {
     return { url: process.env.SMTP_URL ?? "", from: process.env.SMTP_FROM ?? "" };
   },

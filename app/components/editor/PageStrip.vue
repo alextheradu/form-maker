@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Every screen of the form along the bottom of the editor. Drop a field on a page to move it there.
 import { VueDraggable } from "vue-draggable-plus";
+import { newField } from "#shared/forms/fields";
 import type { FormPage } from "#shared/forms/types";
 
 const editor = useEditor();
@@ -32,6 +33,8 @@ const endingMenu = (id: string) => [
 const addMenu = computed(() => [
   [
     { label: "Form page", description: "Ask questions", icon: "i-lucide-file-text", onSelect: () => editor.addPage() },
+    { label: "Scheduling", description: "Let people book a time", icon: "i-lucide-calendar-check", onSelect: () => editor.addPage("form", { title: "Book a time", fields: [newField("schedule")] }) },
+    { label: "Payment", description: "Take a card payment", icon: "i-lucide-credit-card", onSelect: () => editor.addPage("form", { title: "Payment", fields: [newField("payment")] }) },
     { label: "Cover", description: "Introduce the form", icon: "i-lucide-panel-top", disabled: def.value.welcome?.enabled, onSelect: () => editor.toggleCover(true) },
     { label: "Review", description: "Check answers before submitting", icon: "i-lucide-list-checks", onSelect: () => editor.addPage("review") },
     { label: "Ending", description: "Say thanks or redirect", icon: "i-lucide-flag", onSelect: () => editor.addEnding() },

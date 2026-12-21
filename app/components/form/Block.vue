@@ -39,6 +39,10 @@ const video = computed(() => {
       <div class="fw-callout-body"><slot name="label"><div class="fw-md" v-html="html" /></slot></div>
     </div>
     <hr v-else-if="f.type === 'divider'" class="fw-divider" />
+    <div v-else-if="f.type === 'section'" class="fw-section-head">
+      <slot name="label"><span class="fw-md" v-html="html" /></slot>
+      <UIcon name="i-lucide-chevron-down" />
+    </div>
     <figure v-else-if="f.type === 'image_block'" class="fw-image-block">
       <img v-if="f.src" :src="f.src" :alt="f.alt ?? ''" loading="lazy" />
       <slot v-else name="empty" />
