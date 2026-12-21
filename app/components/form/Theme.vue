@@ -2,7 +2,7 @@
 // Applies a theme: variables, classes, background layers, fonts, chrome around the card, logo,
 // cover and scoped custom CSS. Everything form-shaped goes in the default slot.
 import type { Theme } from "#shared/theme/schema";
-import { backgroundLayers, fontFaceCss, googleFontHrefs, scopeCss, themeClasses, themeVars } from "#shared/theme/css";
+import { backgroundLayers, fontFaceCss, googleFontHrefs, rebaseAsset, scopeCss, themeClasses, themeVars } from "#shared/theme/css";
 import StyleTag from "./StyleTag";
 
 const props = withDefaults(
@@ -20,16 +20,25 @@ const props = withDefaults(
 );
 
 const scope = `fw${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-const t = computed(() => props.theme);
+const sources = useAssetSources();
+// Presets point at the Hack Club assets CDN; follow NUXT_PUBLIC_HACKCLUB_ASSETS_URL if it's moved.
+const t = computed<Theme>(() => {
+  const th = props.theme;
+  return {
+    ...th,
+    background: { ...th.background, image: { ...th.background.image, url: rebaseAsset(th.background.image.url, sources) } },
+    branding: { ...th.branding, logo: rebaseAsset(th.branding.logo, sources), cover: rebaseAsset(th.branding.cover, sources) },
+  };
+});
 const vars = computed(() => themeVars(t.value));
 const classes = computed(() => themeClasses(t.value));
 const bg = computed(() => backgroundLayers(t.value));
 const css = computed(() => {
-  const faces = fontFaceCss(t.value);
+  const faces = fontFaceCss(t.value, sources);
   const custom = t.value.customCss ? scopeCss(t.value.customCss, `[data-fw="${scope}"]`) : "";
   return [faces, custom].filter(Boolean).join("\n");
 });
-useHead(() => ({ link: googleFontHrefs(t.value).map((href) => ({ rel: "stylesheet", href, key: href })) }));
+useHead(() => ({ link: googleFontHrefs(t.value, sources).map((href) => ({ rel: "stylesheet", href, key: href })) }));
 
 const split = computed(() => t.value.layout.mode === "split");
 const panelStyle = computed(() => {

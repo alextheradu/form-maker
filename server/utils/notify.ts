@@ -15,7 +15,7 @@ import { STATUS_LABEL, type FileRef, type FormDefinition, type MessageKind, type
 export const slackEnabled = () => !!env.slackBotToken;
 
 async function slackApi(method: string, body: Record<string, unknown>) {
-  const res = await fetch(`https://slack.com/api/${method}`, {
+  const res = await fetch(`${env.slackApiUrl}/${method}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.slackBotToken}`, "Content-Type": "application/json; charset=utf-8" },
     body: JSON.stringify(body),

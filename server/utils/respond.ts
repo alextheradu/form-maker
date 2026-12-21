@@ -184,7 +184,7 @@ export async function trackEvent(formId: string, visitorId: string, kind: "view"
 export async function verifyTurnstile(event: H3Event, token: unknown) {
   if (!env.turnstile.secret) return true;
   if (typeof token !== "string" || !token) return false;
-  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+  const res = await fetch(env.turnstile.verifyUrl, {
     method: "POST",
     body: new URLSearchParams({ secret: env.turnstile.secret, response: token, remoteip: clientIp(event) }),
     signal: AbortSignal.timeout(8000),

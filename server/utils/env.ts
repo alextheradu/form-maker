@@ -1,5 +1,8 @@
 // Configuration, read from the environment at runtime so one built image works anywhere.
 
+/** A URL from the environment without its trailing slash, or the default. */
+const url = (name: string, fallback: string) => (process.env[name]?.trim() || fallback).replace(/\/+$/, "");
+
 const list = (v: string | undefined) =>
   (v ?? "")
     .split(/[\s,]+/)
@@ -23,7 +26,7 @@ export const env = {
     return {
       clientId: process.env.HCA_CLIENT_ID ?? "",
       clientSecret: process.env.HCA_CLIENT_SECRET ?? "",
-      baseUrl: (process.env.HCA_BASE_URL ?? "https://auth.hackclub.com").replace(/\/$/, ""),
+      baseUrl: url("HCA_BASE_URL", "https://auth.hackclub.com"),
     };
   },
   /** Slack IDs or emails who can see and manage every form. */
@@ -36,13 +39,27 @@ export const env = {
   },
   get ai() {
     return {
-      apiKey: process.env.ANTHROPIC_API_KEY ?? "",
+      apiKey: process.env.ANTHROPIC_API_KEY || process.env.AI_API_KEY || "",
+      /** Anthropic API, or anything that speaks it (a proxy, a gateway). */
+      baseUrl: url("AI_BASE_URL", process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"),
       model: process.env.AI_MODEL || "claude-opus-5-5",
       effort: (process.env.AI_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max",
     };
   },
   get githubToken() {
     return process.env.GITHUB_TOKEN ?? "";
+  },
+  /** GitHub endpoints the AI designer reads repos from (change them for GitHub Enterprise or a mirror). */
+  get github() {
+    return {
+      web: url("GITHUB_URL", "https://github.com"),
+      api: url("GITHUB_API_URL", "https://api.github.com"),
+      raw: url("GITHUB_RAW_URL", "https://raw.githubusercontent.com"),
+      codeload: url("GITHUB_CODELOAD_URL", "https://codeload.github.com"),
+    };
+  },
+  get slackApiUrl() {
+    return url("SLACK_API_URL", "https://slack.com/api");
   },
   get slackBotToken() {
     return process.env.SLACK_BOT_TOKEN ?? "";
@@ -60,7 +77,12 @@ export const env = {
     };
   },
   get turnstile() {
-    return { siteKey: process.env.TURNSTILE_SITE_KEY ?? "", secret: process.env.TURNSTILE_SECRET_KEY ?? "" };
+    return {
+      siteKey: process.env.TURNSTILE_SITE_KEY ?? "",
+      secret: process.env.TURNSTILE_SECRET_KEY ?? "",
+      verifyUrl: url("TURNSTILE_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),
+      scriptUrl: url("TURNSTILE_SCRIPT_URL", "https://challenges.cloudflare.com/turnstile/v0/api.js"),
+    };
   },
   get maxUploadMb() {
     const n = Number(process.env.MAX_UPLOAD_MB ?? 25);

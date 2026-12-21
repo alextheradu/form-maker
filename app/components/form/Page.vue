@@ -27,6 +27,7 @@ type Payload = {
   sent: Sent | null;
   draft: { id: string; answers: Answers; updatedAt: string } | null;
   turnstileSiteKey: string;
+  turnstileScriptUrl: string;
   appName: string;
 };
 
@@ -217,6 +218,7 @@ const notice = computed(() => {
     :url="url"
     :embedded="embedded"
     :turnstile-site-key="data.turnstileSiteKey"
+    :turnstile-script-url="data.turnstileScriptUrl"
     :badge="embedded ? null : data.appName"
     :notice="notice"
     @submitted="onSubmitted"

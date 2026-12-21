@@ -52,6 +52,7 @@ export default defineEventHandler(async (event) => {
     sent: sent ? sentSummary(sent, form, !gate) : null,
     draft: draft && form.settings.saveDrafts ? { id: draft.id, answers: draft.answers, updatedAt: draft.updatedAt } : null,
     turnstileSiteKey: form.settings.captcha && env.turnstile.secret ? env.turnstile.siteKey : "",
+    turnstileScriptUrl: env.turnstile.scriptUrl,
     appName: env.appName,
   };
 });

@@ -10,7 +10,7 @@ let client: Anthropic | null = null;
 export const aiEnabled = () => !!env.ai.apiKey;
 function anthropic() {
   if (!aiEnabled()) throw createError({ statusCode: 503, statusMessage: "AI isn't set up on this instance (ANTHROPIC_API_KEY is missing)" });
-  return (client ??= new Anthropic({ apiKey: env.ai.apiKey }));
+  return (client ??= new Anthropic({ apiKey: env.ai.apiKey, baseURL: env.ai.baseUrl }));
 }
 
 // ---------- JSON schema helpers (structured outputs: every key required, no extras) ----------
@@ -190,7 +190,10 @@ function ghHeaders() {
 
 export function parseRepo(input: string): { owner: string; repo: string; ref?: string; path?: string } | null {
   const s = input.trim().replace(/\.git$/, "");
-  const m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})(?:\/tree\/([^/]+)(?:\/(.*))?)?\/?$/.exec(s) ?? /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/.exec(s);
+  // Links on github.com, or on GITHUB_URL's host when that's set (GitHub Enterprise, a mirror).
+  const hosts = [...new Set(["github.com", new URL(env.github.web).host])].map((h) => h.replace(/^www\./, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const link = new RegExp(`^(?:https?:\\/\\/)?(?:www\\.)?(?:${hosts})\\/([A-Za-z0-9-]{1,39})\\/([A-Za-z0-9._-]{1,100})(?:\\/tree\\/([^/]+)(?:\\/(.*))?)?\\/?$`);
+  const m = link.exec(s) ?? /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/.exec(s);
   if (!m) return null;
   return { owner: m[1]!, repo: m[2]!, ref: m[3], path: m[4] };
 }
@@ -230,9 +233,9 @@ function scoreImage(path: string, size: number): number {
 type RepoFile = { path: string; size: number };
 type RepoSource = { ref: string; description: string; homepage: string; tree: RepoFile[]; read: (path: string) => Promise<Buffer | null> };
 
-/** GitHub's API: cheap file listing, contents from raw.githubusercontent.com. Rate limited without GITHUB_TOKEN. */
+/** GitHub's API (GITHUB_API_URL): cheap file listing, contents from GITHUB_RAW_URL. Rate limited without GITHUB_TOKEN. */
 async function repoViaApi(r: NonNullable<ReturnType<typeof parseRepo>>): Promise<RepoSource | { status: number }> {
-  const api = `https://api.github.com/repos/${r.owner}/${r.repo}`;
+  const api = `${env.github.api}/repos/${r.owner}/${r.repo}`;
   const meta = await fetch(api, { headers: ghHeaders(), signal: AbortSignal.timeout(10_000) }).catch(() => null);
   if (!meta?.ok) return { status: meta?.status ?? 0 };
   const info = (await meta.json()) as { default_branch: string; description?: string; homepage?: string };
@@ -255,12 +258,12 @@ async function repoViaApi(r: NonNullable<ReturnType<typeof parseRepo>>): Promise
 }
 
 /**
- * The repo's tarball from codeload.github.com: no API calls, so no rate limit. Streams it, keeping
+ * The repo's tarball from GITHUB_CODELOAD_URL: no API calls, so no rate limit. Streams it, keeping
  * only files that could matter for the design, and gives up past 80 MB.
  */
 async function repoViaTarball(r: NonNullable<ReturnType<typeof parseRepo>>): Promise<RepoSource | { status: number }> {
   const ref = r.ref ?? "HEAD";
-  const res = await fetch(`https://codeload.github.com/${r.owner}/${r.repo}/tar.gz/${encodeURIComponent(ref)}`, { signal: AbortSignal.timeout(60_000) }).catch(() => null);
+  const res = await fetch(`${env.github.codeload}/${r.owner}/${r.repo}/tar.gz/${encodeURIComponent(ref)}`, { signal: AbortSignal.timeout(60_000) }).catch(() => null);
   if (!res?.ok || !res.body) return { status: res?.status ?? 0 };
   const { createGunzip } = await import("node:zlib");
   const { Readable } = await import("node:stream");
@@ -334,7 +337,7 @@ async function repoViaTarball(r: NonNullable<ReturnType<typeof parseRepo>>): Pro
 }
 
 const rawUrl = (r: { owner: string; repo: string }, ref: string, path: string) =>
-  `https://raw.githubusercontent.com/${r.owner}/${r.repo}/${encodeURIComponent(ref)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  `${env.github.raw}/${r.owner}/${r.repo}/${encodeURIComponent(ref)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
 async function fromRepo(input: string, ctx: Ctx) {
   const r = parseRepo(input);

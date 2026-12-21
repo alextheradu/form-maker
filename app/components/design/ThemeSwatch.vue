@@ -2,12 +2,16 @@
 // A small, static preview of a theme: its background, a card with a title, an input, a choice and
 // a button, all in the theme's own colors, fonts and shapes. Used by the themes page and the AI designer.
 import type { Theme } from "#shared/theme/schema";
-import { backgroundLayers, fontFaceCss, googleFontHrefs, themeVars } from "#shared/theme/css";
+import { backgroundLayers, fontFaceCss, googleFontHrefs, rebaseAsset, themeVars } from "#shared/theme/css";
 
 const props = withDefaults(defineProps<{ theme: Theme; title?: string; height?: number }>(), { title: "", height: 200 });
 
+const sources = useAssetSources();
 const vars = computed(() => themeVars(props.theme));
-const bg = computed(() => backgroundLayers(props.theme));
+const bg = computed(() => {
+  const t = props.theme;
+  return backgroundLayers({ ...t, background: { ...t.background, image: { ...t.background.image, url: rebaseAsset(t.background.image.url, sources) } } });
+});
 const animated = computed(() => {
   const t = props.theme;
   if (t.background.type !== "animated") return null;
@@ -52,8 +56,8 @@ const buttonStyle = computed(() => {
 const chromeBar = computed(() => ["window", "window-retro", "terminal", "browser"].includes(props.theme.chrome.kind));
 
 useHead(() => ({
-  link: googleFontHrefs(props.theme).map((href) => ({ rel: "stylesheet", href, key: `gf-${href}` })),
-  style: fontFaceCss(props.theme) ? [{ key: `ff-${props.theme.typography.customFonts.map((f) => f.url).join("|")}-${props.theme.typography.headingFont}`, textContent: fontFaceCss(props.theme) }] : [],
+  link: googleFontHrefs(props.theme, sources).map((href) => ({ rel: "stylesheet", href, key: `gf-${href}` })),
+  style: fontFaceCss(props.theme, sources) ? [{ key: `ff-${props.theme.typography.customFonts.map((f) => f.url).join("|")}-${props.theme.typography.headingFont}`, textContent: fontFaceCss(props.theme, sources) }] : [],
 }));
 </script>
 

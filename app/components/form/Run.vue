@@ -53,6 +53,7 @@ const props = withDefaults(
     contained?: boolean;
     embedded?: boolean;
     turnstileSiteKey?: string;
+    turnstileScriptUrl?: string;
     /** Static previews: what to show. */
     view?: { kind: "welcome" } | { kind: "page"; pageId: string } | { kind: "ending"; endingId: string | null } | null;
     selectedFieldId?: string | null;
@@ -60,7 +61,7 @@ const props = withDefaults(
     /** Shown above the first page (e.g. "Signed in as…", "Preview" notices). */
     notice?: string | null;
   }>(),
-  { respondent: () => ({ signedIn: false, hca: {} }), mode: "live", initialAnswers: null, lockedIds: () => [], editing: false, url: () => ({}), contained: false, embedded: false, turnstileSiteKey: "", view: null, selectedFieldId: null, badge: null, notice: null },
+  { respondent: () => ({ signedIn: false, hca: {} }), mode: "live", initialAnswers: null, lockedIds: () => [], editing: false, url: () => ({}), contained: false, embedded: false, turnstileSiteKey: "", turnstileScriptUrl: "https://challenges.cloudflare.com/turnstile/v0/api.js", view: null, selectedFieldId: null, badge: null, notice: null },
 );
 const emit = defineEmits<{ submitted: [EndingResult & { responseId: string | null; sent?: unknown }]; selectField: [string]; stageChange: [string] }>();
 
@@ -396,7 +397,7 @@ async function mountCaptcha() {
       const existing = document.querySelector("script[data-turnstile]");
       if (existing) return existing.addEventListener("load", () => resolve());
       const s = document.createElement("script");
-      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.src = `${props.turnstileScriptUrl}${props.turnstileScriptUrl.includes("?") ? "&" : "?"}render=explicit`;
       s.async = true;
       s.dataset.turnstile = "1";
       s.onload = () => resolve();

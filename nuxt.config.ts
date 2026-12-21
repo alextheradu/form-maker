@@ -28,7 +28,15 @@ export default defineNuxtConfig({
     "/embed.js": { headers: { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" } },
   },
 
-  // Configuration is read from process.env at runtime (server/utils/env.ts), not baked in at build
+  // Browser-side hosts. Override at runtime with NUXT_PUBLIC_FONTS_URL / NUXT_PUBLIC_HACKCLUB_ASSETS_URL.
+  runtimeConfig: {
+    public: {
+      fontsUrl: "https://fonts.googleapis.com",
+      hackclubAssetsUrl: "https://assets.hackclub.com",
+    },
+  },
+
+  // Server configuration is read from process.env at runtime (server/utils/env.ts), not baked in at build
   // time, so one image works with whatever variables Orchard (or anything else) passes in.
   // nuxt-auth-utils seals sessions with a key derived from NUXT_APP_SECRET.
 });

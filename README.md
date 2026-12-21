@@ -40,6 +40,8 @@ Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people
 4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `ANTHROPIC_API_KEY`, `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
 5. **Deploy.** The health check is `GET /api/health`.
 
+Every external endpoint (Hack Club Auth, the Anthropic API, GitHub, Slack, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.
+
 Uploads are stored in Postgres by default, so Orchard's database backups cover them and no volume is needed. Set `S3_*` to use object storage instead. The app keeps no state on disk, so you can run several replicas. Rate limits are per replica.
 
 ## How it's built

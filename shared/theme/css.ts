@@ -3,6 +3,16 @@
 
 import { HOSTED_FONTS, isGoogleFont, type Theme } from "./schema";
 
+/** Where fonts and Hack Club assets load from. Configurable (NUXT_PUBLIC_FONTS_URL, NUXT_PUBLIC_HACKCLUB_ASSETS_URL). */
+export type AssetSources = { fonts: string; hackclubAssets: string };
+export const DEFAULT_SOURCES: AssetSources = { fonts: "https://fonts.googleapis.com", hackclubAssets: "https://assets.hackclub.com" };
+
+/** Points URLs on the default Hack Club assets host at the configured one (presets and hosted fonts use it). */
+export function rebaseAsset(url: string, sources: AssetSources = DEFAULT_SOURCES): string {
+  const base = sources.hackclubAssets.replace(/\/+$/, "");
+  return url && base !== DEFAULT_SOURCES.hackclubAssets && url.startsWith(`${DEFAULT_SOURCES.hackclubAssets}/`) ? base + url.slice(DEFAULT_SOURCES.hackclubAssets.length) : url;
+}
+
 const SHADOWS: Record<Theme["shape"]["cardShadow"], string> = {
   none: "none",
   sm: "0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06)",
@@ -170,21 +180,22 @@ export function backgroundLayers(t: Theme): { base: Record<string, string>; imag
  * regular weight) plus one asking for a weight range, which Google rejects for static families
  * that lack it; a rejected stylesheet is harmless, so both are loaded.
  */
-export function googleFontHrefs(t: Theme): string[] {
+export function googleFontHrefs(t: Theme, sources: AssetSources = DEFAULT_SOURCES): string[] {
   const custom = t.typography.customFonts.map((f) => f.family);
   const families = [...new Set([t.typography.headingFont, t.typography.bodyFont])].filter((f) => isGoogleFont(f, custom));
   const fam = (f: string) => encodeURIComponent(f).replace(/%20/g, "+");
+  const base = sources.fonts.replace(/\/+$/, "");
   return families.flatMap((f) => [
-    `https://fonts.googleapis.com/css2?family=${fam(f)}&display=swap`,
-    `https://fonts.googleapis.com/css2?family=${fam(f)}:wght@300;400;500;600;700;800&display=swap`,
+    `${base}/css2?family=${fam(f)}&display=swap`,
+    `${base}/css2?family=${fam(f)}:wght@300;400;500;600;700;800&display=swap`,
   ]);
 }
 
 /** @font-face rules for custom and hosted fonts. */
-export function fontFaceCss(t: Theme): string {
+export function fontFaceCss(t: Theme, sources: AssetSources = DEFAULT_SOURCES): string {
   const faces: { family: string; url: string; weight: number; style: string }[] = [...t.typography.customFonts];
   for (const fam of new Set([t.typography.headingFont, t.typography.bodyFont])) {
-    for (const f of HOSTED_FONTS[fam] ?? []) faces.push({ family: fam, url: f.url, weight: f.weight, style: "normal" });
+    for (const f of HOSTED_FONTS[fam] ?? []) faces.push({ family: fam, url: rebaseAsset(f.url, sources), weight: f.weight, style: "normal" });
   }
   return faces
     .map((f) => {
