@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   if (!prompt?.trim() && typeof reply !== "string") throw createError({ statusCode: 400, statusMessage: "Describe the form you want" });
   let out;
   try {
-    out = typeof reply === "string" ? pastedForm(reply.slice(0, 200_000)) : await writeForm(prompt!);
+    out = typeof reply === "string" ? pastedForm(reply.slice(0, 200_000)) : await writeForm(prompt!, requireAiKey(user));
   } catch (e: unknown) {
     const err = e as { statusCode?: number; message?: string };
     if (err.statusCode) throw e;

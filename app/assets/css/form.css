@@ -310,8 +310,21 @@
   padding: 0;
 }
 
+/* Shading along the inside edges, over whatever is in the card but under the title bar. */
+.fw-shaded.fw-layout-classic .fw-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 var(--fw-shade) rgb(0 0 0 / 0.38);
+  pointer-events: none;
+}
+
 /* ---------- chrome (decoration around the card) ---------- */
 .fw-chrome-bar {
+  position: relative;
+  z-index: 2;
   display: none;
   align-items: center;
   gap: 10px;
@@ -361,6 +374,23 @@
 .fw-chrome-window .fw-chrome-spacer {
   width: 50px;
 }
+.fw-chrome-window:not(.fw-controls-dots) .fw-chrome-title {
+  text-align: left;
+}
+.fw-chrome-window:not(.fw-controls-dots) .fw-chrome-spacer,
+.fw-chrome-window.fw-controls-none .fw-chrome-buttons {
+  display: none;
+}
+.fw-chrome-window.fw-controls-symbols .fw-chrome-buttons {
+  order: 1;
+}
+.fw-chrome-window.fw-controls-symbols .fw-chrome-buttons i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  background: none;
+}
 .fw-chrome-window-retro .fw-card {
   border-radius: 0;
   box-shadow:
@@ -391,13 +421,17 @@
     inset 1px 1px 0 #fff;
   position: relative;
 }
-.fw-chrome-window-retro .fw-chrome-buttons i:nth-child(1)::after {
+.fw-chrome-window.fw-controls-symbols .fw-chrome-buttons i::after {
+  font: 600 14px/1 system-ui, sans-serif;
+  color: var(--fw-bar-text);
+}
+:is(.fw-chrome-window-retro, .fw-chrome-window.fw-controls-symbols) .fw-chrome-buttons i:nth-child(1)::after {
   content: "_";
 }
-.fw-chrome-window-retro .fw-chrome-buttons i:nth-child(2)::after {
+:is(.fw-chrome-window-retro, .fw-chrome-window.fw-controls-symbols) .fw-chrome-buttons i:nth-child(2)::after {
   content: "\25a1";
 }
-.fw-chrome-window-retro .fw-chrome-buttons i:nth-child(3)::after {
+:is(.fw-chrome-window-retro, .fw-chrome-window.fw-controls-symbols) .fw-chrome-buttons i:nth-child(3)::after {
   content: "\00d7";
 }
 .fw-chrome-window-retro .fw-chrome-buttons i::after {
@@ -448,35 +482,48 @@
 .fw-header {
   margin-bottom: calc(var(--fw-gap) * 1.2);
 }
-/* The title on a strip of color across the top of the card. A logo in the card joins it, on every page. */
+/* The title on a strip of color across the top of the card, with a logo beside it. Pages without the
+   title keep a slim strip with just the logo. */
 .fw-band :is(.fw-header, .fw-card-inner > .fw-logo-bar) {
-  --fw-band-line: color-mix(in srgb, var(--fw-band-text) 10%, transparent);
+  --fw-band-line: color-mix(in srgb, var(--fw-band-text) 15%, transparent);
   margin: calc(var(--fw-pad) * -1) calc(var(--fw-pad) * -1) var(--fw-gap);
-  padding: max(20px, calc(var(--fw-pad) * 0.7)) var(--fw-pad);
+  padding: 16px var(--fw-pad);
   background-color: var(--fw-band-bg);
   color: var(--fw-band-text);
+  border-bottom: 1px solid color-mix(in srgb, var(--fw-band-text) 18%, var(--fw-band-bg));
 }
-/* The strips meet where the header starts, so both textures line up there. */
-.fw-band .fw-card-inner > .fw-logo-bar {
-  background-position: 0 100%;
+.fw-band .fw-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
-.fw-band .fw-card-inner > .fw-logo-bar:has(+ .fw-step-host .fw-header) {
-  margin-bottom: 0;
-  padding-bottom: 14px;
+.fw-band .fw-header .fw-logo {
+  flex-shrink: 0;
+  max-width: 40%;
 }
-.fw-band .fw-card-inner > .fw-logo-bar + .fw-step-host .fw-header {
-  margin-top: 0;
-  padding-top: 0;
+.fw-band .fw-header-text {
+  min-width: 0;
+  flex: 1;
 }
 .fw-band .fw-header .fw-description {
+  margin-top: 4px;
   color: color-mix(in srgb, var(--fw-band-text) 82%, var(--fw-band-bg));
+}
+.fw-band.fw-align-center .fw-header {
+  flex-direction: column;
+}
+.fw-band .fw-card-inner:has(.fw-header) > .fw-logo-bar {
+  display: none;
+}
+.fw-band .fw-card-inner > .fw-logo-bar .fw-logo {
+  max-height: 36px;
 }
 .fw-band .fw-header a {
   color: inherit;
 }
 .fw-band-stripes :is(.fw-header, .fw-card-inner > .fw-logo-bar) {
   background-image: linear-gradient(var(--fw-band-line) 1px, transparent 1px);
-  background-size: 100% 6px;
+  background-size: 100% 7px;
 }
 .fw-band-grid :is(.fw-header, .fw-card-inner > .fw-logo-bar) {
   background-image: linear-gradient(var(--fw-band-line) 1px, transparent 1px), linear-gradient(90deg, var(--fw-band-line) 1px, transparent 1px);
@@ -492,19 +539,11 @@
   margin: 0 0 var(--fw-gap);
   border-radius: var(--fw-card-radius);
 }
-.fw-band:is(.fw-layout-minimal, .fw-layout-split) .fw-card-inner > .fw-logo-bar:has(+ .fw-step-host .fw-header) {
-  margin-bottom: 0;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-.fw-band:is(.fw-layout-minimal, .fw-layout-split) .fw-card-inner > .fw-logo-bar + .fw-step-host .fw-header {
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-}
 /* These show one question at a time and have no title to put on a band. */
 .fw-band:is(.fw-layout-focus, .fw-layout-chat) .fw-card-inner > .fw-logo-bar {
   margin: 0 0 18px;
   padding: 0;
+  border: 0;
   background: none;
 }
 .fw-title,
@@ -691,7 +730,7 @@
   display: block;
   width: 100%;
   font: inherit;
-  font-size: calc(var(--fw-base-size) * var(--fw-input-scale));
+  font-size: calc(var(--fw-base-size) * var(--fw-input-font));
   line-height: 1.4;
   color: var(--fw-input-text);
   background: var(--fw-input-bg);
@@ -2213,6 +2252,9 @@ button.fw-section-head {
 
 /* ---------- small screens ---------- */
 @media (max-width: 640px) {
+  .fw-band .fw-header .fw-logo {
+    max-height: 52px;
+  }
   .fw-stage {
     padding: 28px 16px 32px;
   }

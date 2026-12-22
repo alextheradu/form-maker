@@ -74,6 +74,8 @@ export type Theme = {
     cardBlur: number;
     cardPadding: number;
     cardBorderStyle: "solid" | "dashed" | "dotted" | "double";
+    /** Soft shading along the inside edges of the card, in px. */
+    innerShade: number;
   };
   inputs: {
     style: "outlined" | "filled" | "underlined" | "soft";
@@ -96,6 +98,8 @@ export type Theme = {
     /** Makes the title bar a top-to-bottom gradient ending here. Empty for a flat bar. */
     barColorEnd: string;
     barText: string;
+    /** Buttons on a "window" title bar: colored dots on the left, or minimize, maximize and close symbols on the right. */
+    controls: "dots" | "symbols" | "none";
   };
   /** The form title and description. A band is a colored strip across the top of the card that also holds the logo. */
   header: { style: "plain" | "band"; color: string; text: string; texture: "none" | "stripes" | "grid" | "dots" };
@@ -171,10 +175,11 @@ export const DEFAULT_THEME: Theme = {
     cardBlur: 0,
     cardPadding: 40,
     cardBorderStyle: "solid",
+    innerShade: 0,
   },
   inputs: { style: "outlined", size: "md", choiceStyle: "list" },
   buttons: { style: "filled", align: "left", shadow: "none", uppercase: false },
-  chrome: { kind: "none", title: "", barColor: "#2d2d2d", barColorEnd: "", barText: "#ffffff" },
+  chrome: { kind: "none", title: "", barColor: "#2d2d2d", barColorEnd: "", barText: "#ffffff", controls: "dots" },
   header: { style: "plain", color: "#f4f4f5", text: "#18181b", texture: "none" },
   progress: { kind: "bar", position: "top" },
   branding: { logo: "", logoHeight: 40, logoPosition: "top-left", cover: "", coverHeight: 160, hideBadge: false },
@@ -363,6 +368,7 @@ export function sanitizeTheme(raw: unknown, base: Theme = DEFAULT_THEME): Theme 
       cardOpacity: num(S.cardOpacity, b.shape.cardOpacity, 0, 1),
       cardBlur: num(S.cardBlur, b.shape.cardBlur, 0, 40),
       cardPadding: num(S.cardPadding, b.shape.cardPadding, 8, 96),
+      innerShade: num(S.innerShade, b.shape.innerShade, 0, 32),
       cardBorderStyle: one(S.cardBorderStyle, ["solid", "dashed", "dotted", "double"] as const, b.shape.cardBorderStyle),
     },
     inputs: {
@@ -382,6 +388,7 @@ export function sanitizeTheme(raw: unknown, base: Theme = DEFAULT_THEME): Theme 
       barColor: color(Ch.barColor, b.chrome.barColor),
       barColorEnd: isColor(Ch.barColorEnd) ? Ch.barColorEnd.trim() : Ch.barColorEnd === "" ? "" : b.chrome.barColorEnd,
       barText: color(Ch.barText, b.chrome.barText),
+      controls: one(Ch.controls, ["dots", "symbols", "none"] as const, b.chrome.controls),
     },
     header: {
       style: one(H.style, ["plain", "band"] as const, b.header.style),

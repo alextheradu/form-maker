@@ -6,14 +6,14 @@ import type { Theme } from "#shared/theme/schema";
 const open = defineModel<boolean>("open", { default: false });
 const props = defineProps<{ base?: Theme; formTitle?: string }>();
 const emit = defineEmits<{ apply: [theme: Theme] }>();
-const { meta } = useMeta();
+const { me } = useMe();
+const ready = computed(() => !!me.value?.ai.ready);
 
 type Shot = { id: number; mime: string; data: string; preview: string };
 type Result = { theme: Theme; sources: string[]; missing: string[] };
 const MAX_SHOTS = 6;
 
 const where = ref<"here" | "own">("here");
-watch(open, (v) => v && meta.value && !meta.value.ai && (where.value = "own"));
 const reply = ref("");
 const change = ref("");
 const prompt = ref("");
@@ -28,7 +28,7 @@ const result = ref<Result | null>(null);
 const picker = useTemplateRef("picker");
 let nextId = 1;
 const ownPrompt = computed(() => themePrompt({ prompt: prompt.value, repo: repo.value, url: site.value, base: adjust.value ? props.base : undefined, formTitle: props.formTitle }));
-const ready = computed(() => !!(prompt.value.trim() || repo.value.trim() || site.value.trim() || shots.value.length));
+const given = computed(() => !!(prompt.value.trim() || repo.value.trim() || site.value.trim() || shots.value.length));
 
 async function addShots(files: Iterable<File> | null | undefined) {
   for (const file of files ?? []) {
@@ -53,16 +53,39 @@ function onPaste(e: ClipboardEvent) {
   }
 }
 
-async function ask(body: object) {
+const sample = useTemplateRef("sample");
+const checking = ref(false);
+let latest = 0;
+async function ask(body: object, look = true) {
+  const mine = ++latest;
   busy.value = true;
+  checking.value = false;
   error.value = null;
   try {
     result.value = await api<Result>("/api/ai/theme", { method: "POST", toast: false, body });
     change.value = "";
+    if (look) improve(body, mine);
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
     busy.value = false;
+  }
+}
+/** Shows the AI a screenshot of its draft and swaps in the better version. The draft can be used meanwhile. */
+async function improve(body: object, mine: number) {
+  const draft = result.value!;
+  checking.value = true;
+  try {
+    // Fonts and the background picture take a moment.
+    await new Promise((r) => setTimeout(r, 1500));
+    const look = await sample.value?.capture();
+    if (!look || mine !== latest) return;
+    const better = await api<Result>("/api/ai/theme", { method: "POST", toast: false, body: { ...body, base: undefined, draft: draft.theme, look } });
+    if (mine === latest && result.value === draft) result.value = { ...better, missing: [...new Set([...draft.missing, ...better.missing])] };
+  } catch {
+    // The draft is still there.
+  } finally {
+    if (mine === latest) checking.value = false;
   }
 }
 const generate = () =>
@@ -74,10 +97,18 @@ const generate = () =>
     base: adjust.value ? props.base : undefined,
     formTitle: props.formTitle,
   });
-const usePasted = () => ask({ reply: reply.value });
+const usePasted = () => ask({ reply: reply.value }, false);
 const refine = () => ask({ prompt: change.value.trim(), base: result.value!.theme, formTitle: props.formTitle });
 const fileName = (url: string) => decodeURIComponent(url.split("/").pop() || url);
+function restart() {
+  latest++;
+  checking.value = false;
+  result.value = null;
+  error.value = null;
+}
 function apply() {
+  latest++;
+  checking.value = false;
   emit("apply", result.value!.theme);
   open.value = false;
   result.value = null;
@@ -89,22 +120,22 @@ function apply() {
   <UModal v-model:open="open" title="Design with AI" :description="result ? undefined : 'Describe a look, or give it something to match.'" :dismissible="!busy" :ui="{ content: result ? 'max-w-3xl' : 'max-w-xl', footer: 'justify-end' }">
     <template #body>
       <div v-if="result" class="grid gap-4">
-        <ThemeSample :theme="result.theme" :title="formTitle" class="h-[26rem]" :class="busy && 'opacity-50'" />
+        <ThemeSample ref="sample" :theme="result.theme" :title="formTitle" class="h-[26rem]" :class="busy && 'opacity-50'" />
         <div>
-          <p class="font-medium text-highlighted">{{ result.theme.name }}</p>
+          <p class="flex items-center gap-2 font-medium text-highlighted">{{ result.theme.name }}<span v-if="checking" class="flex items-center gap-1.5 text-sm font-normal text-muted" role="status"><UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />Looking it over and improving it</span></p>
           <p v-if="result.sources.length" class="text-sm text-muted">Based on {{ result.sources.join(", ") }}</p>
           <p v-if="result.missing.length" class="text-sm text-muted">Left out because {{ result.missing.length === 1 ? "it" : "they" }} wouldn't load: {{ result.missing.map(fileName).join(", ") }}</p>
         </div>
-        <form v-if="meta?.ai" class="flex gap-2" @submit.prevent="change.trim() && refine()">
+        <form v-if="ready" class="flex gap-2" @submit.prevent="change.trim() && refine()">
           <UInput v-model="change" class="flex-1" :disabled="busy" placeholder="Ask for a change, like a lighter title bar" aria-label="Ask for a change" />
           <UButton type="submit" color="neutral" variant="outline" :label="busy ? 'Changing' : 'Change'" :loading="busy" :disabled="!change.trim()" />
         </form>
         <p v-else class="text-sm text-muted">To change something, ask your AI for a new version and paste that.</p>
         <UAlert v-if="error" color="error" variant="subtle" :title="error" />
       </div>
-      <form v-else class="grid gap-4" @paste="onPaste" @submit.prevent="where === 'here' && meta?.ai && ready && generate()">
+      <form v-else class="grid gap-4" @paste="onPaste" @submit.prevent="where === 'here' && ready && given && generate()">
         <UTabs v-model="where" :content="false" size="sm" :items="[{ label: 'Design it here', value: 'here' }, { label: 'Use your own AI', value: 'own' }]" />
-        <UAlert v-if="where === 'here' && meta && !meta.ai" color="warning" variant="subtle" title="AI isn't set up on this server" description="Use your own AI instead, or ask an admin to add an AI_API_KEY." />
+        <div v-if="where === 'here' && !ready" class="rounded-md bg-muted p-3"><AiKeyForm /></div>
         <UFormField label="Description"><UTextarea v-model="prompt" autofocus autoresize :rows="3" placeholder="Dark, near-black background with a soft violet accent and generous spacing" /></UFormField>
         <div class="grid grid-cols-2 gap-3">
           <UFormField label="GitHub repository"><UInput v-model="repo" icon="i-simple-icons-github" placeholder="hackclub/disposition" /></UFormField>
@@ -130,11 +161,11 @@ function apply() {
     </template>
     <template #footer>
       <template v-if="result">
-        <UButton color="neutral" variant="outline" label="Start again" :disabled="busy" @click="((result = null), (error = null))" />
+        <UButton color="neutral" variant="outline" label="Start again" :disabled="busy" @click="restart" />
         <UButton label="Use this theme" :disabled="busy" @click="apply" />
       </template>
       <UButton v-else-if="where === 'own'" label="Preview" :loading="busy" :disabled="!reply.trim()" @click="usePasted" />
-      <UButton v-else :loading="busy" :disabled="!ready || !meta?.ai" :label="busy ? 'Designing, this takes up to a minute' : 'Generate'" @click="generate" />
+      <UButton v-else :loading="busy" :disabled="!given || !ready" :label="busy ? 'Designing, this takes up to a minute' : 'Generate'" @click="generate" />
     </template>
   </UModal>
 </template>

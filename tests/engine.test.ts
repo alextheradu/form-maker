@@ -11,7 +11,7 @@ import { canDropBeside, moveField, removeField, toRows, toSections } from "../sh
 import { displayAnswer } from "../shared/forms/fields";
 import { fromTemplate } from "../shared/forms/templates";
 import { DEFAULT_THEME, sanitizeTheme, sanitizeCss } from "../shared/theme/schema";
-import { scopeCss, themeVars } from "../shared/theme/css";
+import { googleFontHrefs, scopeCss, themeVars } from "../shared/theme/css";
 import { asTheme, themePrompt } from "../shared/ai/theme";
 import { readReply } from "../shared/ai/schema";
 import { contrast, over } from "../shared/theme/contrast";
@@ -306,6 +306,9 @@ test("AI themes: broken CSS is dropped, text stays readable, good themes are lef
   const out = tidyCss(css, light);
   assert.ok(!/margin|padding|position|inset|text-shadow|fw-header|fw-root|data:|font-size/.test(out), out);
   assert.match(out, /box-shadow: 0 0 12px #000;/);
+  assert.ok(!/outline: none/.test(out) && /\.fw-input:focus \{\n {2}border-color: #000;/.test(out));
+  assert.match(tidyCss('.fw-progress{background:#ddd}', light), /^\.fw-progress-track \{/);
+  assert.equal(tidyCss('.fw-choice{border:1px solid #797979;border-left:4px solid red}', light), '.fw-choice {\n  border-color: #797979;\n}');
   assert.match(out, /\.fw-chrome-bar \{\n {2}background: linear-gradient\(180deg,#525252 0%,#000 100%\);\n {2}border-bottom/);
   assert.match(out, /\.fw-btn \{[^}]*color: #000/);
   assert.match(out, /\.fw-btn-primary \{[^}]*color: #[89a-f]/);
@@ -318,6 +321,12 @@ test("AI themes: broken CSS is dropped, text stays readable, good themes are lef
   assert.ok(c(bad.colors.onPrimary, bad.colors.primary) >= 3.5 && c(bad.colors.inputText, bad.colors.inputBg) >= 4.5 && c(bad.header.text, bad.header.color) >= 4.5);
   assert.deepEqual(sanitizeTheme(bad), bad);
   for (const p of PRESETS) assert.equal(tidyTheme(p.theme).colors.primary, p.theme.colors.primary, p.key);
+});
+
+test("fonts without a bold file also ask Google for one", () => {
+  const font = (weight: number) => sanitizeTheme({ typography: { headingFont: "Fira Sans", bodyFont: "Fira Sans", customFonts: [{ family: "Fira Sans", url: "https://x.y/f.ttf", weight }] } });
+  assert.equal(googleFontHrefs(font(400)).length, 2);
+  assert.equal(googleFontHrefs(font(700)).length, 0);
 });
 
 test("replies from someone's own AI", () => {

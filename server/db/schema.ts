@@ -38,6 +38,8 @@ export const users = pgTable("users", {
   identity: jsonb("identity").$type<Identity>().notNull().default({}),
   /** Scopes Hack Club granted us last time, so forms can ask for more when they need it. */
   scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+  /** Their own AI key, sealed. Null until they've been asked for one, empty if they said no. */
+  aiKey: text("ai_key"),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   ...timestamps,
 });

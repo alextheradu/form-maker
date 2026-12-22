@@ -31,7 +31,9 @@ export const headerOf = (t: Theme): Theme["header"] => t.header ?? DEFAULT_THEME
 export const barEnd = (t: Theme) => t.chrome.barColorEnd || (t.chrome.kind === "window-retro" ? toHex(over("#ffffff73", over(t.chrome.barColor, [255, 255, 255]))) : t.chrome.barColor);
 
 const DENSITY = { compact: 0.7, comfortable: 1, spacious: 1.35 } as const;
-const INPUT_SIZE = { sm: 0.8, md: 1, lg: 1.2 } as const;
+const INPUT_SIZE = { sm: 0.85, md: 1, lg: 1.2 } as const;
+/** Small fields are shorter; what people type stays readable. */
+const INPUT_FONT = { sm: 0.95, md: 1, lg: 1.1 } as const;
 
 const fontStack = (family: string, mono = false) => {
   if (family === "system-ui") return "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -76,6 +78,8 @@ export function themeVars(t: Theme): Record<string, string> {
     "--fw-gap": `${Math.round(28 * d)}px`,
     "--fw-density": String(d),
     "--fw-input-scale": String(INPUT_SIZE[t.inputs.size]),
+    "--fw-input-font": String(INPUT_FONT[t.inputs.size]),
+    "--fw-shade": `${t.shape.innerShade ?? 0}px`,
     "--fw-split-width": `${t.layout.splitWidth}%`,
     "--fw-bar-bg": t.chrome.barColor,
     "--fw-bar-end": barEnd(t),
@@ -110,6 +114,8 @@ export function themeClasses(t: Theme): string[] {
     t.buttons.uppercase ? "fw-buttons-upper" : "",
     `fw-chrome-${t.chrome.kind}`,
     headerOf(t).style === "band" ? `fw-band fw-band-${headerOf(t).texture}` : "",
+    `fw-controls-${t.chrome.controls ?? "dots"}`,
+    t.shape.innerShade ? "fw-shaded" : "",
     `fw-progress-${t.progress.kind}`,
     `fw-scheme-${t.colorScheme}`,
     `fw-transition-${t.layout.transition}`,
@@ -189,12 +195,13 @@ export function backgroundLayers(t: Theme): { base: Record<string, string>; imag
 }
 
 /**
- * Google Fonts stylesheets for the theme's fonts. One plain request per family (always valid: the
+ * Google Fonts stylesheets for the theme's fonts, and for uploaded ones without a bold file: many are
+ * also on Google Fonts, and a real bold looks much better than one the browser fakes. One plain request per family (always valid: the
  * regular weight) plus one asking for a weight range, which Google rejects for static families
  * that lack it; a rejected stylesheet is harmless, so both are loaded.
  */
 export function googleFontHrefs(t: Theme, sources: AssetSources = DEFAULT_SOURCES): string[] {
-  const custom = t.typography.customFonts.map((f) => f.family);
+  const custom = t.typography.customFonts.filter((f) => f.weight >= 600).map((f) => f.family);
   const families = [...new Set([t.typography.headingFont, t.typography.bodyFont])].filter((f) => isGoogleFont(f, custom));
   const fam = (f: string) => encodeURIComponent(f).replace(/%20/g, "+");
   const base = sources.fonts.replace(/\/+$/, "");

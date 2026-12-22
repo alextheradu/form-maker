@@ -6,6 +6,7 @@ import { displayAnswer, isInput } from "#shared/forms/fields";
 import { walk } from "#shared/forms/logic";
 import { renderMarkdown } from "#shared/forms/markdown";
 import type { RunForm, EndingResult } from "./Run.vue";
+import FormHeader from "./Header.vue";
 import FormRun from "./Run.vue";
 import FormTheme from "./Theme.vue";
 
@@ -157,7 +158,7 @@ const GATE_ICONS: Record<string, string> = { signin: "i-lucide-user-round", pass
   </FormTheme>
 
   <FormTheme v-else-if="showStatus && data.sent" :theme="data.form.theme" :title="data.form.title">
-    <header class="fw-header"><h1 class="fw-title">{{ data.form.title }}</h1></header>
+    <FormHeader><h1 class="fw-title">{{ data.form.title }}</h1></FormHeader>
     <section class="fw-status">
       <p class="fw-status-line">
         <span class="fw-status-pill" :data-status="data.sent.status">{{ data.sent.statusLabel }}</span>

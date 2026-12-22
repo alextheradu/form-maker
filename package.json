@@ -30,6 +30,7 @@
     "aws4fetch": "^1.0.20",
     "drizzle-orm": "^0.45.4",
     "ical.js": "2.2.1",
+    "modern-screenshot": "4.7.0",
     "nodemailer": "^10.6.8",
     "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.6.5",

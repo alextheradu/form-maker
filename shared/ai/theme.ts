@@ -69,18 +69,20 @@ export const THEME_SCHEMA = obj({
     cardBlur: int("Frosted-glass blur px 0-40 (use with cardOpacity < 1)"),
     cardPadding: int("px 16-80"),
     cardBorderStyle: en(["solid", "dashed", "dotted", "double"]),
+    innerShade: int("Soft dark shading along the inside edges of the card, px 0-20. 0 unless the product has inset window or panel shading"),
   }),
   inputs: obj({ style: en(["outlined", "filled", "underlined", "soft"]), size: en(["sm", "md", "lg"]), choiceStyle: en(["list", "buttons", "cards", "pills"]) }),
   buttons: obj({ style: en(["filled", "outline", "soft", "ghost", "gradient"]), align: en(["left", "center", "right", "stretch"]), shadow: en(["none", "soft", "hard"]), uppercase: bool() }),
   chrome: obj({
     kind: en(["none", "window", "window-retro", "terminal", "browser", "paper", "sticker"], "Decoration around the card. window = modern app window with title bar; window-retro = classic OS window; terminal; browser; paper; sticker"),
-    title: str("Title bar text for window-like chromes, or empty to use the form title"),
+    title: str("Title bar text for window-like chromes. The form's own title shows right below, so use something short from the product instead, such as its name or a phrase it uses. Never invent a slogan."),
     barColor: color("Title bar background"),
     barColorEnd: str("Makes the title bar a top-to-bottom gradient ending in this hex color, or empty for a flat bar"),
     barText: color("Title bar text"),
+    controls: en(["dots", "symbols", "none"], "Buttons on kind window. dots: macOS traffic lights on the left. symbols: minimize, maximize and close on the right, like Windows"),
   }),
   header: obj({
-    style: en(["plain", "band"], "plain: the title sits on the card. band: the title sits on a full-width strip of color across the top of the card, together with the logo"),
+    style: en(["plain", "band"], "plain: the title sits on the card. band: the title sits on a full-width strip of color across the top of the card, with the logo beside it when branding.logoPosition is card"),
     color: color("Band background"),
     text: color("Title and description on the band"),
     texture: en(["none", "stripes", "grid", "dots"], "A faint texture on the band"),
@@ -92,7 +94,7 @@ export const THEME_SCHEMA = obj({
     logoPosition: en(["top-left", "top-center", "card"]),
     cover: str("https URL of a banner image across the top of the card, or empty"),
     coverHeight: int("px 40-480"),
-    hideBadge: bool(),
+    hideBadge: bool("Leave false"),
   }),
   customCss: str(
     "Optional finishing touches, at most 10 short rules, or empty. Only colors, backgrounds, borders, border-radius, outlines, box-shadow, font-weight, transitions and hover filters are kept; anything about size, spacing or position is removed. Each selector must start with one of: .fw-card, .fw-chrome-bar, .fw-input, .fw-choice (selected: .fw-choice[data-selected]), .fw-btn-primary, .fw-btn-secondary, .fw-progress, .fw-progress-fill, .fw-label, .fw-title, .fw-page-title. No ::before or ::after.",
@@ -106,7 +108,11 @@ How to work:
 - Pick the three or four traits that make the product recognizable and commit to those. Leave the rest plain. Copying every effect makes a mess.
 - Pick the layout that suits it: classic (a card) for most, focus for bold one-question-at-a-time forms, split when there is a strong image, minimal for editorial sites.
 - Use the settings before customCss. A title bar gradient is chrome.barColor to chrome.barColorEnd. A striped or colored strip behind the form title is header.style "band". Use one or the other as the main accent; when both are used, keep the band quiet.
-- You can't see the result, so don't attempt anything that depends on exact positions.
+- Look at the product's own welcome screen, header or hero and rebuild its composition: what is beside what, what is big, where the color is. A gray version of a colorful product is a failure.
+- If the product ships a wide banner or header illustration, consider it as branding.cover, 90 to 160px tall.
+- Match window controls: only use dots if the product really has macOS dots.
+- Keep one border width everywhere and one radius for inputs and buttons, unless the product clearly differs.
+- customFonts files usually hold one weight. For headings in such a font, use that weight.
 
 Readability, checked after you answer:
 - Text needs 4.5:1 contrast against what is directly behind it, and questions 7:1.
@@ -117,7 +123,7 @@ Readability, checked after you answer:
 
 Details:
 - Use real assets when they define the look: a wallpaper as the background, a logo, fonts from the repository through typography.customFonts. Only use URLs you have actually seen. Never make one up; leave the field empty instead.
-- A logo is 28 to 56px tall unless it is a wide wordmark.
+- A logo is 28 to 48px tall, or 56 to 88px beside the title on a band when it is the product's emblem.
 - Every color is a hex color (#rgb, #rrggbb or #rrggbbaa) or "transparent".`;
 
 export type ThemeBrief = { prompt?: string; repo?: string; url?: string; base?: Theme; formTitle?: string };
@@ -131,6 +137,14 @@ export const themeRequest = (b: ThemeBrief) =>
   ]
     .filter(Boolean)
     .join("\n\n");
+
+/** Goes with a screenshot of the first draft, so the second one is made by looking. */
+export const REVIEW = `That is your draft on a sample form. (Hints inside empty fields are gray in reality, even if they look dark here.) Look at it as a critical art director, next to the references:
+- Is it recognizably this product at a glance? What signature element is missing or looks generic?
+- Is anything empty, cramped, misaligned, muddy, too heavy, or out of proportion? Is there a large flat area that should be smaller or carry the product's color or artwork?
+- Do the logo, title and first question form a clear top-to-bottom order? Is the title bar text just repeating the title?
+- Is every label, placeholder and button easy to read?
+Fix what you find with the settings and return the complete improved theme. Keep what already works. Keep any address starting with /files/ exactly as it is.`;
 
 /** A prompt to paste into any agent, whose reply can be pasted back. */
 export const themePrompt = (b: ThemeBrief) => {

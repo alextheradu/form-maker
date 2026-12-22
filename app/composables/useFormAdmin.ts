@@ -34,7 +34,7 @@ export type AdminData = {
   counts: Record<string, number>;
   versions: { id: string; version: number; title: string; publishedAt: string; publishedBy: string | null }[];
   url: string;
-  integrations: { slack: boolean; email: boolean; ai: boolean; captcha: boolean };
+  integrations: { slack: boolean; email: boolean; captcha: boolean };
 };
 
 export type FormAdmin = ReturnType<typeof createFormAdmin>;

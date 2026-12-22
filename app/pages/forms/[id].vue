@@ -8,7 +8,7 @@ const admin = createFormAdmin(id);
 provideFormAdmin(admin);
 const { form, saving, saveError, savedAt, can, problems } = admin;
 try {
-  await Promise.all([admin.load(), useMeta().load()]);
+  await Promise.all([admin.load(), useMeta().load(), useMe().load()]);
 } catch (e) {
   throw createError({ status: 404, statusText: (e as Error).message, fatal: true });
 }

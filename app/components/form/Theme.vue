@@ -3,6 +3,7 @@
 // cover and scoped custom CSS. Everything form-shaped goes in the default slot.
 import type { Theme } from "#shared/theme/schema";
 import { backgroundLayers, fontFaceCss, googleFontHrefs, rebaseAsset, scopeCss, themeClasses, themeVars } from "#shared/theme/css";
+import { THEME } from "./context";
 import StyleTag from "./StyleTag";
 
 const props = withDefaults(
@@ -30,6 +31,7 @@ const t = computed<Theme>(() => {
     branding: { ...th.branding, logo: rebaseAsset(th.branding.logo, sources), cover: rebaseAsset(th.branding.cover, sources) },
   };
 });
+provide(THEME, t);
 const vars = computed(() => themeVars(t.value));
 const classes = computed(() => themeClasses(t.value));
 const bg = computed(() => backgroundLayers(t.value));

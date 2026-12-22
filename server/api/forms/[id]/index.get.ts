@@ -18,6 +18,6 @@ export default defineEventHandler(async (event) => {
     counts: await responseCounts(form.id),
     versions: await latestVersions(form.id),
     url: `${env.baseUrl}/f/${form.slug}`,
-    integrations: { slack: slackEnabled(), email: emailEnabled(), ai: !!env.ai.apiKey, captcha: !!(env.turnstile.siteKey && env.turnstile.secret) },
+    integrations: { slack: slackEnabled(), email: emailEnabled(), captcha: !!(env.turnstile.siteKey && env.turnstile.secret) },
   };
 });

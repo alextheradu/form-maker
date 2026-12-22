@@ -1,4 +1,5 @@
 import type { InjectionKey } from "vue";
+import type { Theme } from "#shared/theme/schema";
 import type { Answers, FileRef, FormField, Labels } from "#shared/forms/types";
 
 /** What field inputs need from the form around them. */
@@ -20,6 +21,9 @@ export type RunCtx = {
   due: (field: FormField) => number;
 };
 export const RUN: InjectionKey<RunCtx> = Symbol("fw-run");
+
+/** The theme around whatever is inside a FormTheme. */
+export const THEME: InjectionKey<Ref<Theme>> = Symbol("fw-theme");
 
 export type OptionList = "options" | "columns";
 /** Provided by the editor's canvas so options can be typed straight into the field. */

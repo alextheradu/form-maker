@@ -46,11 +46,22 @@ export const env = {
         : /ai\.hackclub\.com|openrouter\.ai|api\.openai\.com/.test(base)
           ? "openai"
           : "anthropic";
+    const baseUrl = url("AI_BASE_URL", provider === "openai" ? "https://ai.hackclub.com/proxy/v1" : process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com");
+    const known = [
+      { host: "ai.hackclub.com", name: "Hack Club AI", keyUrl: "https://ai.hackclub.com" },
+      { host: "openrouter.ai", name: "OpenRouter", keyUrl: "https://openrouter.ai/keys" },
+      { host: "api.openai.com", name: "OpenAI", keyUrl: "https://platform.openai.com/api-keys" },
+      { host: "api.anthropic.com", name: "Anthropic", keyUrl: "https://platform.claude.com/settings/keys" },
+    ].find((k) => baseUrl.includes(k.host));
     return {
       provider,
+      /** What people are asked for a key to, and where they get one. */
+      name: process.env.AI_NAME || known?.name || "AI",
+      keyUrl: url("AI_KEY_URL", known?.keyUrl ?? ""),
+      /** Only used for admins without a key of their own. */
       apiKey: process.env.AI_API_KEY || process.env.ANTHROPIC_API_KEY || "",
       /** Anthropic API (or a gateway that speaks it), or an OpenAI-compatible base URL ending in /v1. */
-      baseUrl: url("AI_BASE_URL", provider === "openai" ? "https://ai.hackclub.com/proxy/v1" : process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"),
+      baseUrl,
       model: process.env.AI_MODEL || (provider === "openai" ? "anthropic/claude-opus-5.5" : "claude-opus-5-5"),
       effort: (process.env.AI_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max",
     };

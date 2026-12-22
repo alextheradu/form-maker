@@ -38,7 +38,8 @@ const folderMenu = (f: { id: string; name: string }) => [
     },
   ],
 ];
-const account = computed(() => [[{ label: me.value?.user?.email ?? "", type: "label" as const }], [{ label: "Sign out", icon: "i-lucide-log-out", onSelect: () => logout() }]]);
+const keyOpen = ref(false);
+const account = computed(() => [[{ label: me.value?.user?.email ?? "", type: "label" as const }], [...(me.value?.canCreate ? [{ label: `${meta.value?.ai.name ?? "AI"} key`, icon: "i-lucide-key-round", onSelect: () => void (keyOpen.value = true) }] : []), { label: "Sign out", icon: "i-lucide-log-out", onSelect: () => logout() }]]);
 const main = [
   { label: "All forms", icon: "i-lucide-files", to: "/dashboard", on: () => route.path === "/dashboard" && !route.query.folder && !route.query.show },
   { label: "Shared with me", icon: "i-lucide-users", to: "/dashboard?show=shared", on: () => route.query.show === "shared" },
@@ -76,6 +77,7 @@ const linkClass = (on: boolean) => ["flex h-8 items-center gap-2.5 rounded-md px
         </UDropdownMenu>
       </div>
     </aside>
+    <AiKeyModal v-model:open="keyOpen" />
     <button v-if="mobileOpen" type="button" class="fixed inset-0 z-30 bg-black/30 md:hidden" aria-label="Close menu" @click="mobileOpen = false" />
     <main class="scroll-area min-w-0 flex-1">
       <UButton class="m-3 md:hidden" color="neutral" variant="ghost" icon="i-lucide-menu" aria-label="Menu" @click="mobileOpen = true" />

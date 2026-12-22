@@ -5,15 +5,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { FORM_RULES, FORM_SCHEMA, type AiForm } from "../../shared/ai/form";
 import { readReply } from "../../shared/ai/schema";
-import { asTheme, DESIGN_RULES, THEME_SCHEMA, themeRequest } from "../../shared/ai/theme";
+import { asTheme, DESIGN_RULES, REVIEW, THEME_SCHEMA, themeRequest } from "../../shared/ai/theme";
 import { DEFAULT_THEME, sanitizeTheme, type Theme } from "../../shared/theme/schema";
 import { tidyTheme } from "../../shared/theme/tidy";
-
-let client: Anthropic | null = null;
-export const aiEnabled = () => !!env.ai.apiKey;
-function anthropic() {
-  return (client ??= new Anthropic({ apiKey: env.ai.apiKey, baseURL: env.ai.baseUrl }));
-}
 
 /** Something to show the model: text, or an image as base64. */
 type Part = { type: "text"; text: string } | { type: "image"; mime: string; data: string };
@@ -23,21 +17,20 @@ type Part = { type: "text"; text: string } | { type: "image"; mime: string; data
  * (AI_PROVIDER=anthropic) or any OpenAI-compatible chat completions API such as Hack Club AI
  * (AI_PROVIDER=openai). Either way the answer is only trusted after the caller sanitizes it.
  */
-async function askJson(opts: { system: string; parts: Part[]; schema: Record<string, unknown>; name: string; what: string }): Promise<Record<string, unknown>> {
-  if (!aiEnabled()) throw createError({ statusCode: 503, statusMessage: "AI isn't set up on this instance (AI_API_KEY / ANTHROPIC_API_KEY is missing)" });
+async function askJson(opts: { key: string; system: string; parts: Part[]; schema: Record<string, unknown>; name: string; what: string }): Promise<Record<string, unknown>> {
   const text = env.ai.provider === "openai" ? await askOpenAiCompatible(opts) : await askAnthropic(opts);
   const answer = readReply(text);
   if (!answer) throw createError({ statusCode: 502, statusMessage: `The ${opts.what}'s answer wasn't valid. Try again.` });
   return answer;
 }
 
-async function askAnthropic(opts: { system: string; parts: Part[]; schema: Record<string, unknown>; what: string }): Promise<string> {
+async function askAnthropic(opts: { key: string; system: string; parts: Part[]; schema: Record<string, unknown>; what: string }): Promise<string> {
   const model = env.ai.model;
   const supportsFallback = /^claude-(opus-5|fable-5|sonnet-5-5|mythos-5)/.test(model);
   const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = opts.parts.map((p) =>
     p.type === "text" ? { type: "text", text: p.text } : { type: "image", source: { type: "base64", media_type: p.mime as "image/png", data: p.data } },
   );
-  const stream = anthropic().beta.messages.stream({
+  const stream = new Anthropic({ apiKey: opts.key, baseURL: env.ai.baseUrl }).beta.messages.stream({
     model,
     max_tokens: 32000,
     system: opts.system,
@@ -52,7 +45,7 @@ async function askAnthropic(opts: { system: string; parts: Part[]; schema: Recor
 }
 
 /** OpenAI-style chat completions (Hack Club AI, OpenRouter, OpenAI…), with strict JSON schema output. */
-async function askOpenAiCompatible(opts: { system: string; parts: Part[]; schema: Record<string, unknown>; name: string; what: string }): Promise<string> {
+async function askOpenAiCompatible(opts: { key: string; system: string; parts: Part[]; schema: Record<string, unknown>; name: string; what: string }): Promise<string> {
   const onlyText = opts.parts.every((p) => p.type === "text");
   const user = onlyText
     ? opts.parts.map((p) => (p as { text: string }).text).join("\n\n")
@@ -71,7 +64,7 @@ async function askOpenAiCompatible(opts: { system: string; parts: Part[]; schema
   const call = (withSchema: boolean) =>
     fetch(`${env.ai.baseUrl}/chat/completions`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${env.ai.apiKey}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${opts.key}`, "Content-Type": "application/json" },
       body: body(withSchema),
       signal: AbortSignal.timeout(300_000),
     });
@@ -84,8 +77,8 @@ async function askOpenAiCompatible(opts: { system: string; parts: Part[]; schema
   } | null;
   if (!res.ok) {
     const detail = typeof json?.error === "string" ? json.error : (json?.error?.message ?? `HTTP ${res.status}`);
-    if (res.status === 401 || res.status === 403) throw createError({ statusCode: 502, statusMessage: `The AI provider rejected the API key (${detail})` });
-    if (res.status === 429) throw createError({ statusCode: 429, statusMessage: "The AI provider is rate limiting us. Try again in a minute." });
+    if (res.status === 401 || res.status === 403) throw createError({ statusCode: 502, statusMessage: `${env.ai.name} didn't accept your key. Add a new one from your account menu.` });
+    if (res.status === 429) throw createError({ statusCode: 429, statusMessage: `${env.ai.name} says your key has reached its limit. Try again in a bit.` });
     throw createError({ statusCode: 502, statusMessage: `The AI provider said: ${String(detail).slice(0, 200)}` });
   }
   const choice = json?.choices?.[0];
@@ -113,6 +106,49 @@ export async function forModel(buf: Buffer): Promise<{ data: string; mime: strin
     return { data: out.toString("base64"), mime: "image/jpeg" };
   } catch {
     return buf.length < 3_500_000 ? { data: buf.toString("base64"), mime } : null;
+  }
+}
+
+const SHEET = { columns: 6, cell: 220, gap: 12, max: 30 };
+/** Small versions of many images in one, so the model can pick by looking instead of by file name. */
+async function contactSheet(images: { path: string; buf: Buffer }[]) {
+  const { default: sharp } = await import("sharp");
+  const { columns, cell, gap } = SHEET;
+  const sizes = new Map<string, string>();
+  const tiles = (
+    await Promise.all(
+      images.slice(0, SHEET.max).map(async ({ path, buf }) => {
+        try {
+          const img = sharp(buf, { animated: false, limitInputPixels: 100_000_000 });
+          const { width, height } = await img.metadata();
+          sizes.set(path, `${width}x${height}`);
+          return { path, input: await img.resize({ width: cell, height: cell, fit: "inside", withoutEnlargement: true }).png().toBuffer() };
+        } catch {
+          return null;
+        }
+      }),
+    )
+  ).filter((t) => t !== null);
+  if (tiles.length < 2) return null;
+  const rows = Math.ceil(tiles.length / columns);
+  const at = (i: number) => ({ left: gap + (i % columns) * (cell + gap), top: gap + Math.floor(i / columns) * (cell + gap) });
+  const data = await sharp({ create: { width: columns * (cell + gap) + gap, height: rows * (cell + gap) + gap, channels: 3, background: "#8a8a8a" } })
+    .composite(tiles.map((t, i) => ({ input: t.input, ...at(i) })))
+    .jpeg({ quality: 82 })
+    .toBuffer();
+  const legend = Array.from({ length: rows }, (_, r) => `Row ${r + 1}, left to right: ${tiles.slice(r * columns, (r + 1) * columns).map((t) => t.path).join(" | ")}`).join(". ");
+  return { image: { data: data.toString("base64"), mime: "image/jpeg" }, legend, sizes };
+}
+
+/** Logos often have empty space around them, which throws off how they line up. */
+async function trimmed(buf: Buffer): Promise<Buffer> {
+  try {
+    const { default: sharp } = await import("sharp");
+    const img = sharp(buf, { limitInputPixels: 50_000_000 });
+    if (!(await img.metadata()).hasAlpha) return buf;
+    return await img.trim({ background: "#00000000", threshold: 8 }).png().toBuffer();
+  } catch {
+    return buf;
   }
 }
 
@@ -170,7 +206,7 @@ function scoreImage(path: string, size: number): number {
   if (!/\.(png|jpe?g|webp|gif)$/.test(p) || size > 25_000_000 || size < 800) return 0;
   if (/(node_modules|test|fixtures)\//.test(p)) return 0;
   let s = 10;
-  if (/wallpaper|background|bg[-_.]|hero|banner|cover|splash/.test(p)) s = 100;
+  if (/wallpaper|background|bg[-_.]|hero|header|banner|cover|splash/.test(p)) s = 100;
   else if (/screenshot|preview|og[-_.]|social|demo/.test(p)) s = 80;
   else if (/logo|brand|icon-512|mark/.test(p)) s = 60;
   else if (/public\/|static\/|assets\//.test(p)) s = 30;
@@ -220,7 +256,7 @@ async function repoViaTarball(r: NonNullable<ReturnType<typeof parseRepo>>): Pro
   let buf = Buffer.alloc(0);
   let total = 0;
   let paxPath: string | null = null;
-  const wanted = (path: string, size: number) => scoreFile(path, size) > 0 || (scoreImage(path, size) >= 60 && size < 25_000_000) || (/\.(woff2?|ttf|otf)$/i.test(path) && size < 2_000_000);
+  const wanted = (path: string, size: number) => scoreFile(path, size) > 0 || (scoreImage(path, size) >= (size < 3_000_000 ? 1 : 60) && size < 25_000_000) || (/\.(woff2?|ttf|otf)$/i.test(path) && size < 2_000_000);
   await new Promise<void>((resolve, reject) => {
     const gunzip = createGunzip();
     const src = Readable.fromWeb(res.body as never);
@@ -323,11 +359,12 @@ async function fromRepo(input: string, ctx: Ctx) {
     .map((t) => ({ ...t, score: scoreImage(t.path, t.size) }))
     .filter((t) => t.score > 0)
     .sort((a, b) => b.score - a.score);
-  for (const t of imgs.slice(0, 20)) ctx.assets.push({ url: raw(t.path), kind: "image", note: t.path });
-  for (const t of imgs.slice(0, 4)) {
-    const buf = await src.read(t.path);
-    if (!buf) continue;
-    const small = await forModel(buf);
+  const loaded = (await Promise.all(imgs.slice(0, 30).map(async (t) => ({ ...t, buf: await src.read(t.path) })))).filter((t): t is typeof t & { buf: Buffer } => !!t.buf);
+  const sheet = await contactSheet(loaded);
+  for (const t of loaded) ctx.assets.push({ url: raw(t.path), kind: "image", note: `${t.path}${sheet?.sizes.get(t.path) ? `, ${sheet.sizes.get(t.path)}` : ""}` });
+  if (sheet) ctx.images.push({ ...sheet.image, label: `Every image in the repo, on gray. ${sheet.legend}` });
+  for (const t of loaded.slice(0, 4)) {
+    const small = await forModel(t.buf);
     if (small) ctx.images.push({ ...small, label: `Image from the repo: ${t.path} (URL: ${raw(t.path)})` });
   }
   for (const t of tree.filter((t) => /\.(woff2?|ttf|otf)$/i.test(t.path) && t.size < 2_000_000).slice(0, 12)) ctx.assets.push({ url: raw(t.path), kind: "font", note: t.path });
@@ -368,13 +405,31 @@ async function fromWebsite(input: string, ctx: Ctx) {
   }
 }
 
-export type ThemeRequest = { prompt?: string; repo?: string; url?: string; images?: { data: string; mime: string }[]; base?: unknown; formTitle?: string };
+export type ThemeRequest = { prompt?: string; repo?: string; url?: string; images?: { data: string; mime: string }[]; base?: unknown; formTitle?: string; /** A first draft and a screenshot of it, to be improved by looking. */ draft?: unknown; look?: { data: string; mime: string } };
+
+/** The review reads the same repo or site again a minute later, so it's kept for a little while. */
+const recent = new Map<string, { at: number; ctx: Promise<Ctx> }>();
+async function references(repo: string, url: string): Promise<Ctx> {
+  const key = `${repo}\n${url}`;
+  for (const [k, v] of recent) if (Date.now() - v.at > 10 * 60_000 || recent.size > 6) recent.delete(k);
+  if (!recent.has(key)) {
+    const load = async () => {
+      const ctx: Ctx = { text: [], images: [], assets: [], sources: [] };
+      if (repo) await fromRepo(repo, ctx);
+      if (url) await fromWebsite(url, ctx);
+      return ctx;
+    };
+    const ctx = load();
+    recent.set(key, { at: Date.now(), ctx });
+    ctx.catch(() => recent.delete(key));
+  }
+  const kept = await recent.get(key)!.ctx;
+  return { text: [...kept.text], images: [...kept.images], assets: [...kept.assets], sources: [...kept.sources] };
+}
 
 /** Reads the references (repo, website, screenshots) into what the model will see. */
 export async function gatherContext(req: ThemeRequest): Promise<Ctx> {
-  const ctx: Ctx = { text: [], images: [], assets: [], sources: [] };
-  if (req.repo?.trim()) await fromRepo(req.repo, ctx);
-  if (req.url?.trim()) await fromWebsite(req.url, ctx);
+  const ctx = await references(req.repo?.trim() ?? "", req.url?.trim() ?? "");
   for (const [i, img] of (req.images ?? []).slice(0, 6).entries()) {
     if (typeof img?.data !== "string" || !IMAGE_MIME.test(img.mime ?? "")) continue;
     const data = img.data.replace(/^data:[^,]+,/, "");
@@ -388,7 +443,7 @@ export async function gatherContext(req: ThemeRequest): Promise<Ctx> {
   return ctx;
 }
 
-export async function designTheme(req: ThemeRequest, user: { id: string }) {
+export async function designTheme(req: ThemeRequest, user: { id: string }, key: string) {
   const ctx = await gatherContext(req);
 
   const content: Part[] = [];
@@ -408,7 +463,12 @@ export async function designTheme(req: ThemeRequest, user: { id: string }) {
       .join("\n\n"),
   });
 
-  const raw = await askJson({ system: DESIGN_RULES, parts: content, schema: THEME_SCHEMA, name: "form_theme", what: "designer" });
+  if (req.draft && typeof req.look?.data === "string" && IMAGE_MIME.test(req.look.mime ?? "")) {
+    const look = await forModel(Buffer.from(req.look.data, "base64"));
+    if (look) content.push({ type: "text", text: `YOUR DRAFT:\n${JSON.stringify(sanitizeTheme(req.draft))}` }, { type: "image", ...look }, { type: "text", text: REVIEW });
+  }
+
+  const raw = await askJson({ key, system: DESIGN_RULES, parts: content, schema: THEME_SCHEMA, name: "form_theme", what: "designer" });
   return { ...(await finishTheme(raw, user)), sources: ctx.sources };
 }
 
@@ -431,7 +491,7 @@ async function finishTheme(raw: Record<string, unknown>, user: { id: string }) {
 async function importAssets(theme: Theme, user: { id: string }): Promise<{ theme: Theme; missing: string[] }> {
   const cache = new Map<string, Promise<string>>();
   const missing: string[] = [];
-  const fetchOne = async (url: string): Promise<string> => {
+  const fetchOne = async (url: string, isLogo: boolean): Promise<string> => {
     try {
       const { res, body } = await safeFetch(url, { timeoutMs: 30_000, maxBytes: 25 * 1024 * 1024 });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -440,7 +500,7 @@ async function importAssets(theme: Theme, user: { id: string }): Promise<{ theme
       if (mime === "image/svg+xml") return url;
       if (!/^(image\/(png|jpeg|gif|webp)|font\/(woff2?|ttf|otf))$/.test(mime)) throw new Error("Not an image or font");
       let name = decodeURIComponent(new URL(url).pathname.split("/").pop() || "asset");
-      const sized = await webSized(body, mime);
+      const sized = isLogo && /^image\/(png|webp)$/.test(mime) ? { data: await trimmed(body), mime: "image/png", ext: "png" } : await webSized(body, mime);
       if (sized.ext) name = name.replace(/\.[a-z0-9]+$/i, "") + `.${sized.ext}`;
       return fileUrl(await storeFile({ formId: null, kind: "asset", uploaderId: user.id, tokenHash: null, name, mime: sized.mime, data: sized.data }));
     } catch {
@@ -448,13 +508,14 @@ async function importAssets(theme: Theme, user: { id: string }): Promise<{ theme
       return "";
     }
   };
-  const copy = (url: string) => {
+  const copy = (url: string, isLogo = false) => {
     if (!url.startsWith("https://")) return url;
-    if (!cache.has(url)) cache.set(url, fetchOne(url));
-    return cache.get(url)!;
+    const key = `${isLogo} ${url}`;
+    if (!cache.has(key)) cache.set(key, fetchOne(url, isLogo));
+    return cache.get(key)!;
   };
   const { background, branding, typography } = theme;
-  const [image, logo, cover, ...fonts] = await Promise.all([background.image.url, branding.logo, branding.cover, ...typography.customFonts.map((f) => f.url)].map(copy));
+  const [image, logo, cover, ...fonts] = await Promise.all([copy(background.image.url), copy(branding.logo, true), copy(branding.cover), ...typography.customFonts.map((f) => copy(f.url))]);
   background.image.url = image!;
   branding.logo = logo!;
   branding.cover = cover!;
@@ -464,8 +525,8 @@ async function importAssets(theme: Theme, user: { id: string }): Promise<{ theme
 
 // ---------- AI form writer ----------
 
-export async function writeForm(prompt: string) {
-  return (await askJson({ system: FORM_RULES, parts: [{ type: "text", text: prompt.slice(0, 8000) }], schema: FORM_SCHEMA, name: "form", what: "AI" })) as AiForm;
+export async function writeForm(prompt: string, key: string) {
+  return (await askJson({ key, system: FORM_RULES, parts: [{ type: "text", text: prompt.slice(0, 8000) }], schema: FORM_SCHEMA, name: "form", what: "AI" })) as AiForm;
 }
 
 /** A form from someone's own agent. */

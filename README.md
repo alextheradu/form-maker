@@ -12,7 +12,7 @@ A form builder for Hack Club: a drag-and-drop editor, logic, your own design, Ha
 
 **Logic.** Show or hide fields and pages, and branch between pages and endings on a map. Rules can read any earlier answer, a calculation, the quiz score, a URL parameter or the person's Hack Club account. Any text can include earlier answers.
 
-**Design.** Plain, card, image beside, image behind, one question at a time, or chat. Backgrounds, fonts, colors, corners, frames and custom CSS. With an AI key it can design a theme from a description, a GitHub repo, a website or screenshots, and write whole forms. Without one, copy a ready-made prompt into Claude, ChatGPT or any agent and paste its reply. Either way the result is checked for readable text and stray CSS, and shown on a form before you use it.
+**Design.** Plain, card, image beside, image behind, one question at a time, or chat. Backgrounds, fonts, colors, corners, frames and custom CSS. With your own AI key it can design a theme from a description, a GitHub repo, a website or screenshots, and write whole forms. Without a key, copy a ready-made prompt into Claude, ChatGPT or any agent and paste its reply. Either way the result is checked for readable text and stray CSS, and shown on a form before you use it.
 
 **Hack Club.** Sign in with Hack Club Auth. Limit a form to verified or YSWS-eligible people, and fill in (and lock) names, emails, Slack IDs and addresses from their account.
 
@@ -39,7 +39,7 @@ Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people
 1. **Make a Hack Club Auth app** at auth.hackclub.com with redirect URI `https://<your-domain>/auth/callback`.
 2. **Create the app in Orchard** from this repo (it has a Dockerfile). Port **3000**, reach **Public link**.
 3. **Add a Postgres database** in the same project and bind it to the app as `DATABASE_URL` (Variables → Use a resource). Migrations run on start.
-4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `AI_API_KEY` (plus `AI_BASE_URL=https://ai.hackclub.com/proxy/v1` and `AI_MODEL=anthropic/claude-opus-5.5` for Hack Club AI), `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
+4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `AI_BASE_URL=https://ai.hackclub.com/proxy/v1` and `AI_MODEL=anthropic/claude-opus-5.5` for Hack Club AI (people add their own key when they sign up; `AI_API_KEY` is only for admins without one), `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
 5. **Deploy.** The health check is `GET /api/health`.
 
 Every external endpoint (Hack Club Auth, the AI API, GitHub, Slack, Airtable, Stripe, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.

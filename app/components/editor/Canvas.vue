@@ -9,6 +9,7 @@ import { canDropBeside, toRows, toSections, type Drop } from "#shared/forms/rows
 import { renderMarkdown } from "#shared/forms/markdown";
 import { RUN, type RunCtx } from "~/components/form/context";
 import FormTheme from "~/components/form/Theme.vue";
+import FormHeader from "~/components/form/Header.vue";
 import EndingView from "~/components/form/Ending.vue";
 
 const editor = useEditor();
@@ -101,10 +102,10 @@ defineExpose({ openAdd: () => (addOpen.value = page.value?.kind !== "review" && 
         </EndingView>
 
         <section v-else-if="page" :key="page.id" class="fw-page">
-          <header v-if="showsTitle" class="fw-header">
+          <FormHeader v-if="showsTitle">
             <InlineText tag="h1" class="fw-title" plain :model-value="form.title" placeholder="Form title" @update:model-value="form.title = $event" />
             <InlineText class="fw-description" multiline :model-value="form.description ?? ''" placeholder="Description (optional)" @update:model-value="form.description = $event" />
-          </header>
+          </FormHeader>
           <img v-if="page.image && !split" class="fw-page-image" :src="page.image" alt="" />
           <div class="fw-page-head" :class="{ 'canvas-ghost': !page.title && !page.description }">
             <InlineText tag="h2" class="fw-page-title" plain :model-value="page.title" placeholder="Page title (optional)" @update:model-value="page.title = $event || undefined" />

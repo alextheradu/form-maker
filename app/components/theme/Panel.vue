@@ -72,6 +72,7 @@ const BACKGROUNDS = [
 ] as const;
 const pick = <T extends string>(...pairs: [T, string][]) => pairs.map(([value, label]) => ({ value, label }));
 const BANDS = pick(["plain", "Plain"], ["band", "Color band"]);
+const CONTROLS = pick(["dots", "Dots"], ["symbols", "Symbols"], ["none", "None"]);
 const TEXTURES = pick(["none", "None"], ["stripes", "Stripes"], ["grid", "Grid"], ["dots", "Dots"]);
 const fonts = computed(() => [...new Set([theme.value.typography.headingFont, theme.value.typography.bodyFont, ...theme.value.typography.customFonts.map((f) => f.family), ...FONT_CHOICES])]);
 const media = (get: () => string, set: (v: string) => void) => computed({ get: () => get() || undefined, set: (v) => set(v ?? "") });
@@ -213,6 +214,7 @@ async function uploadFont(file: File | undefined) {
       <UFormField label="Padding" :hint="`${theme.shape.cardPadding}px`"><USlider v-model="theme.shape.cardPadding" :min="12" :max="96" size="sm" /></UFormField>
       <UFormField label="Opacity" :hint="`${Math.round(theme.shape.cardOpacity * 100)}%`"><USlider v-model="theme.shape.cardOpacity" :min="0" :max="1" :step="0.02" size="sm" /></UFormField>
       <UFormField v-if="theme.shape.cardOpacity < 1" label="Blur behind" :hint="`${theme.shape.cardBlur}px`"><USlider v-model="theme.shape.cardBlur" :min="0" :max="40" size="sm" /></UFormField>
+      <UFormField label="Inner shading" :hint="`${theme.shape.innerShade ?? 0}px`"><USlider :model-value="theme.shape.innerShade ?? 0" :min="0" :max="32" size="sm" @update:model-value="theme.shape.innerShade = $event ?? 0" /></UFormField>
       <div class="grid grid-cols-2 gap-3">
         <UFormField label="Shadow"><USelect v-model="theme.shape.cardShadow" :items="pick(['none', 'None'], ['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large'], ['xl', 'Extra large'], ['hard', 'Hard'], ['glow', 'Glow'])" /></UFormField>
         <UFormField label="Frame"><USelect v-model="theme.chrome.kind" :items="pick(['none', 'None'], ['window', 'Window'], ['window-retro', 'Retro window'], ['terminal', 'Terminal'], ['browser', 'Browser'], ['paper', 'Paper'], ['sticker', 'Sticker'])" /></UFormField>
@@ -223,6 +225,7 @@ async function uploadFont(file: File | undefined) {
         <PanelToggle label="Gradient" :model-value="!!theme.chrome.barColorEnd" @update:model-value="theme.chrome.barColorEnd = $event ? '#000000' : ''" />
         <PanelColor v-if="theme.chrome.barColorEnd" v-model="theme.chrome.barColorEnd" label="Fades to" />
         <PanelColor v-model="theme.chrome.barText" label="Title bar text" />
+        <UFormField v-if="theme.chrome.kind === 'window'" label="Window buttons"><USelect :model-value="theme.chrome.controls ?? 'dots'" :items="CONTROLS" @update:model-value="theme.chrome.controls = $event" /></UFormField>
       </template>
     </PanelSection>
 

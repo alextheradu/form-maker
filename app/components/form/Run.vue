@@ -12,6 +12,7 @@ import { renderMarkdown } from "#shared/forms/markdown";
 import FormTheme from "./Theme.vue";
 import FieldBlock from "./Field.vue";
 import EndingView, { type Booking } from "./Ending.vue";
+import FormHeader from "./Header.vue";
 import FormSection from "./Section.vue";
 import Progress from "./Progress.vue";
 import ReviewList from "./ReviewList.vue";
@@ -338,10 +339,10 @@ const answerText = (f: FormField) => (empty(answers.value[f.id]) ? "Skipped" : d
 
         <section v-else :key="theme.layout.mode === 'chat' ? 'chat' : (stops[index] ?? 'empty')" :class="oneByOne ? `fw-${theme.layout.mode}` : 'fw-page'">
           <template v-if="isFirst">
-            <header v-if="!oneByOne && !def.welcome?.enabled" class="fw-header">
+            <FormHeader v-if="!oneByOne && !def.welcome?.enabled">
               <h1 class="fw-title">{{ form.title }}</h1>
               <div v-if="form.description" class="fw-description fw-md" v-html="renderMarkdown(pipe(form.description))" />
-            </header>
+            </FormHeader>
             <slot name="banner" />
           </template>
           <Progress v-if="showProgress && theme.progress.position === 'card'" :kind="theme.progress.kind" :now="index" :total="stops.length" />

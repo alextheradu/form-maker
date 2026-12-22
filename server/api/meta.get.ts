@@ -1,6 +1,6 @@
 export default defineEventHandler(() => ({
   appName: env.appName,
-  ai: !!env.ai.apiKey,
+  ai: { name: env.ai.name, keyUrl: env.ai.keyUrl },
   slack: slackEnabled(),
   email: emailEnabled(),
   captcha: !!(env.turnstile.siteKey && env.turnstile.secret),

@@ -29,6 +29,7 @@ export function tidyTheme(given: Theme): Theme {
   typography.headingScale = clamp(typography.headingScale, 1.2, 2.8);
   typography.letterSpacing = clamp(typography.letterSpacing, -0.03, 0.08);
   branding.logoHeight = clamp(branding.logoHeight, 20, 96);
+  shape.innerShade = clamp(shape.innerShade, 0, 20);
   if (background.type === "image" && !background.image.url) background.type = "solid";
   if (background.type === "image") background.image.blur = clamp(background.image.blur, 0, 20);
 
@@ -67,7 +68,7 @@ const DECORATION = /^(background(-(color|image|size|position|repeat|blend-mode))
 const SURFACES = "card|input|choice|btn|btn-primary|btn-secondary|chrome-bar|bubble|bubble-q|bubble-a";
 /** These are text. They get no box of their own: the theme's `header` does that properly. */
 const TEXT = "header|title|description|page-title|page-desc|welcome-title|ending-title|label|help|error|chrome-title|heading";
-const TARGET = new RegExp(`^\\.fw-(${SURFACES}|${TEXT}|bg|progress|progress-fill|chrome-buttons|cover|logo|divider|section|popup)(?![\\w-])[^,]*$`);
+const TARGET = new RegExp(`^\\.fw-(${SURFACES}|${TEXT}|bg|progress-track|progress-fill|chrome-buttons|cover|logo|divider|section|popup)(?![\\w-])[^,]*$`);
 const STATE = /:(hover|focus|focus-visible|focus-within|active)\b/;
 
 /** Splits on `;`, but not inside url() or quotes. */
@@ -86,7 +87,7 @@ export function tidyCss(css: string, t: Theme): string {
   const inkOf = (selector: string) => (selector.includes("-input") ? t.colors.inputText : selector.includes("-chrome-bar") ? t.chrome.barText : t.colors.text);
 
   const rule = (selector: string, body: string): string => {
-    const targets = selector.split(/,(?![^(]*\))/).map((s) => s.trim()).filter((s) => TARGET.test(s) && !/::?(before|after)/.test(s));
+    const targets = selector.split(/,(?![^(]*\))/).map((s) => s.trim().replace(/\.fw-progress(?![\w-])/, ".fw-progress-track")).filter((s) => TARGET.test(s) && !/::?(before|after)/.test(s));
     if (!targets.length) return "";
     const isText = targets.some((s) => new RegExp(`\\.fw-(${TEXT})(?![\\w-])`).test(s));
     const isButton = targets.every((s) => s.includes(".fw-btn"));
@@ -97,9 +98,18 @@ export function tidyCss(css: string, t: Theme): string {
       if (/^border/.test(prop) && Math.max(0, ...lengths(value)) > (/radius/.test(prop) ? 60 : 6)) return false;
       // Glowing text suits dark themes. A shadow behind dark text only smudges it.
       if (prop === "text-shadow") return isDark(page);
+      // Focus rings are how people using a keyboard know where they are.
+      if (/^outline/.test(prop) && /^(none|0)/.test(value)) return false;
       if (prop === "filter") return STATE.test(selector) && /^(brightness|saturate|contrast)\([\d.]+%?\)$/.test(value);
       return true;
     });
+    // Border widths are a setting. Changed on some controls and not others, they stop lining up.
+    if (targets.some((s) => /\.fw-(input|choice|btn)/.test(s)))
+      kept = kept.flatMap(([prop, value]): [string, string][] => {
+        if (!/^border(-width|-style|-(top|right|bottom|left).*)?$/.test(prop)) return [[prop, value]];
+        const ink = value.match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/i)?.[0];
+        return prop === "border" && ink ? [["border-color", ink]] : [];
+      });
     // Shading inside the card disappears wherever something in it has a background.
     if (targets.some((s) => s.includes(".fw-card")))
       kept = kept.flatMap(([prop, value]): [string, string][] => {

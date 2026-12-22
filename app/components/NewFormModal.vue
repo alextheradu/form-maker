@@ -4,14 +4,14 @@ import { TEMPLATES } from "#shared/forms/templates";
 
 const open = defineModel<boolean>("open", { default: false });
 const props = defineProps<{ folderId?: string }>();
-const { meta } = useMeta();
+const { me } = useMe();
 const step = ref<"start" | "templates" | "ai">("start");
 const busy = ref<string | null>(null);
 const description = ref("");
 const where = ref<"here" | "own">("here");
 const reply = ref("");
 const error = ref<string | null>(null);
-watch(open, (v) => v && ((step.value = "start"), (error.value = null), meta.value && !meta.value.ai && (where.value = "own")));
+watch(open, (v) => v && ((step.value = "start"), (error.value = null)));
 
 const templates = TEMPLATES.filter((t) => t.key !== "blank");
 async function create(template: string) {
@@ -61,7 +61,7 @@ const choose = (key: (typeof START)[number]["key"]) => (key === "blank" ? create
       </div>
       <form v-else class="grid gap-4" @submit.prevent>
         <UTabs v-model="where" :content="false" size="sm" :items="[{ label: 'Write it here', value: 'here' }, { label: 'Use your own AI', value: 'own' }]" />
-        <UAlert v-if="where === 'here' && meta && !meta.ai" color="warning" variant="subtle" title="AI isn't set up on this server" description="Use your own AI instead, or ask an admin to add an AI_API_KEY." />
+        <div v-if="where === 'here' && !me?.ai.ready" class="rounded-md bg-muted p-3"><AiKeyForm /></div>
         <UFormField label="What's the form for?"><UTextarea v-model="description" autofocus :rows="5" placeholder="Sign-up for a weekend game jam: name, email, age, experience level, whether they need a travel grant and dietary needs" /></UFormField>
         <OwnAgent v-if="where === 'own'" v-model="reply" :prompt="formPrompt(description)" />
         <UAlert v-if="error" color="error" variant="subtle" :title="error" />
@@ -69,7 +69,7 @@ const choose = (key: (typeof START)[number]["key"]) => (key === "blank" ? create
     </template>
     <template v-if="step !== 'start'" #footer>
       <UButton color="neutral" variant="ghost" icon="i-lucide-arrow-left" label="Back" :disabled="!!busy" @click="step = 'start'" />
-      <UButton v-if="step === 'ai'" :label="busy ? 'Writing your form' : 'Create form'" :loading="busy === 'ai'" :disabled="where === 'own' ? !reply.trim() : !description.trim() || !meta?.ai" @click="write" />
+      <UButton v-if="step === 'ai'" :label="busy ? 'Writing your form' : 'Create form'" :loading="busy === 'ai'" :disabled="where === 'own' ? !reply.trim() : !description.trim() || !me?.ai.ready" @click="write" />
     </template>
   </UModal>
 </template>
