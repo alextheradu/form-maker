@@ -81,7 +81,7 @@ useEventListener(import.meta.client ? window : null, "beforeunload", (e: BeforeU
 
 <template>
   <div v-if="form" class="flex h-dvh flex-col overflow-hidden bg-muted">
-    <header class="grid h-(--app-topbar) shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-default bg-default px-3">
+    <header class="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-default bg-default px-3 max-md:pt-2 md:h-(--app-topbar) md:grid-cols-[1fr_auto_1fr]">
       <div class="flex min-w-0 items-center gap-1.5">
         <UButton to="/dashboard" color="neutral" variant="ghost" icon="i-lucide-chevron-left" aria-label="All forms" />
         <input v-if="can('editor')" v-model="form.title" class="field-sizing-content min-w-16 max-w-64 truncate rounded-md px-1.5 py-1 text-sm font-medium text-highlighted outline-none hover:bg-elevated focus:bg-elevated" aria-label="Form name" @keydown.enter="($event.target as HTMLInputElement).blur()" />
@@ -90,7 +90,7 @@ useEventListener(import.meta.client ? window : null, "beforeunload", (e: BeforeU
         <UBadge v-else-if="form.status === 'archived'" color="neutral" variant="subtle" label="Archived" size="sm" />
         <span class="hidden text-xs text-dimmed lg:inline" role="status" :class="saveError && 'text-error'">{{ status }}</span>
       </div>
-      <nav class="flex h-full items-stretch gap-1" aria-label="Form">
+      <nav class="flex items-stretch gap-1 max-md:order-last max-md:col-span-2 max-md:h-10 max-md:overflow-x-auto md:h-full" aria-label="Form">
         <NuxtLink v-for="t in tabs" :key="t.to" :to="t.to" class="flex items-center border-b-2 border-transparent px-3 pt-0.5 text-sm text-muted hover:text-default" active-class="border-primary! text-highlighted! font-medium">{{ t.label }}</NuxtLink>
       </nav>
       <div class="flex items-center justify-end gap-1.5">

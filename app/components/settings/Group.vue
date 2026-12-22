@@ -8,6 +8,6 @@ defineProps<{ title: string; description?: string }>();
       <h2 class="text-sm font-medium text-highlighted">{{ title }}</h2>
       <p v-if="description" class="mt-0.5 text-xs text-muted">{{ description }}</p>
     </header>
-    <div class="grid gap-4 p-5"><slot /></div>
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-4 p-5"><slot /></div>
   </section>
 </template>

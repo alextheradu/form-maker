@@ -66,9 +66,12 @@ const prefilled = computed(() => {
 
       <SettingsGroup title="Link">
         <div class="flex gap-6">
-          <div class="grid flex-1 content-start gap-3">
-            <form v-if="editingSlug" class="flex gap-2" @submit.prevent="saveSlug">
-              <UInput v-model="slug" autofocus aria-label="Link name" :ui="{ base: 'pl-0' }"><template #leading><span class="text-muted">{{ base.replace(/^https?:\/\//, "") }}/f/</span></template></UInput>
+          <div class="grid min-w-0 flex-1 content-start gap-3">
+            <form v-if="editingSlug" class="flex flex-wrap gap-2" @submit.prevent="saveSlug">
+              <label class="flex min-w-0 flex-1 items-center rounded-md max-sm:basis-full bg-default pl-2.5 text-sm ring ring-accented ring-inset focus-within:ring-2 focus-within:ring-primary">
+                <span class="max-w-[70%] shrink-0 truncate text-muted">{{ base.replace(/^https?:\/\//, "") }}/f/</span>
+                <UInput v-model="slug" variant="none" autofocus aria-label="Link name" class="min-w-0 flex-1" :ui="{ base: 'pl-0' }" />
+              </label>
               <UButton type="submit" label="Save" />
               <UButton color="neutral" variant="ghost" label="Cancel" @click="((editingSlug = false), (slug = form!.slug))" />
             </form>
