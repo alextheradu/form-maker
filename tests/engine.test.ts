@@ -1,3 +1,4 @@
+import { FIELDS } from "../shared/forms/fields";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runFormula, formulaError } from "../shared/forms/calc";
@@ -369,4 +370,16 @@ test("messages: fill-ins, Slack names, and nothing people type gets expanded", (
   assert.equal(tokens[0]!.token, "{slack}");
   assert.deepEqual(tokens.at(-1), { token: "{answer.nick}", label: "What should we call you?", help: "Their answer" });
   assert.ok(!tokens.some((t) => t.token === "{note}"));
+});
+
+test("links: one, or several when allowed", () => {
+  const check = (raw: string, multiple = false) => FIELDS.url.validate(raw, { id: "f_a", type: "url", label: "", ...(multiple ? { multiple } : {}) }, {});
+  assert.deepEqual(check(" github.com/ada "), { value: "https://github.com/ada" });
+  assert.deepEqual(check("https://a.co/x,y"), { value: "https://a.co/x,y" });
+  for (const two of ["https://a.co https://b.co", "a.co, b.co", "https://a.co,https://b.co"]) assert.match((check(two) as { error: string }).error, /one link/);
+  assert.match((check("my site") as { error: string }).error, /full link/);
+  assert.deepEqual(check("a.co\nhttps://b.co, a.co ", true), { value: "https://a.co\nhttps://b.co" });
+  assert.match((check("a.co and b.co", true) as { error: string }).error, /"and" isn't a link/);
+  assert.deepEqual(check("  ", true), { value: null });
+  assert.equal(sanitizeDefinition({ pages: [{ id: "p_a", fields: [{ id: "f_a", type: "url", label: "x", multiple: true }, { id: "f_b", type: "email", label: "y", multiple: true }] }] }).pages[0]!.fields.filter((f) => f.multiple).length, 1);
 });

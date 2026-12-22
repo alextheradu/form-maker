@@ -150,6 +150,8 @@ function fieldError(f: FormField): string | null {
 }
 const folded = ref(new Set(def.value.pages.flatMap((p) => p.fields).filter((f) => f.type === "section" && f.collapsed).map((f) => f.id)));
 const fold = (id: string, open: boolean) => (folded.value = new Set(open ? [...folded.value].filter((x) => x !== id) : [...folded.value, id]));
+/** Said next to the button too: on a long page the answer itself may be out of sight. */
+const toFix = computed(() => (oneByOne.value ? [] : Object.keys(errors.value).filter((id) => errors.value[id])));
 function showErrors(found: Record<string, string>) {
   errors.value = found;
   for (const { section, fields } of toSections(step.value?.fields ?? [])) if (section && fields.some((f) => found[f.id])) fold(section.id, true);
@@ -391,6 +393,7 @@ const answerText = (f: FormField) => (empty(answers.value[f.id]) ? "Skipped" : d
           <div v-if="isLast && needsCaptcha" ref="captchaEl" class="fw-captcha" />
           <label class="fw-honeypot" aria-hidden="true">Website <input v-model="honeypot" name="website" tabindex="-1" autocomplete="off" /></label>
           <p v-if="formError" class="fw-error" role="alert">{{ formError }}</p>
+          <p v-else-if="toFix.length" class="fw-error" role="alert"><button type="button" class="fw-to-fix" @click="showErrors(errors)">{{ toFix.length === 1 ? "1 answer needs fixing" : `${toFix.length} answers need fixing` }}</button></p>
           <div class="fw-nav">
             <button v-if="canGoBack" type="button" class="fw-btn fw-btn-secondary" @click="back">{{ labels.back }}</button>
             <button type="button" class="fw-btn fw-btn-primary" :disabled="submitting" @click="next"><UIcon v-if="submitting" name="i-lucide-loader-circle" class="fw-spinning" />{{ nextLabel }}</button>

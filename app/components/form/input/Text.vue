@@ -31,12 +31,15 @@ function onInput(e: Event) {
 </script>
 
 <template>
-  <div v-if="field.type === 'long_text'">
+  <div v-if="field.type === 'long_text' || field.multiple">
     <textarea
       :id="inputId"
       class="fw-input"
+      :rows="field.multiple ? 3 : undefined"
+      :class="{ 'fw-links': field.multiple }"
+      :inputmode="field.multiple ? 'url' : undefined"
       :value="text"
-      :placeholder="field.placeholder"
+      :placeholder="field.multiple ? 'https://\nOne link per line' : field.placeholder"
       :maxlength="maxLength"
       :disabled="disabled"
       :aria-invalid="invalid"

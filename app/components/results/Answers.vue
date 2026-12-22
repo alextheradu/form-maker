@@ -50,7 +50,7 @@ const average = (xs: number[] | undefined) => (xs?.length ? xs.reduce((a, b) => 
                 <UButton v-else size="sm" color="neutral" variant="outline" icon="i-lucide-file" :label="`${file.name} (${fmtBytes(file.size)})`" :to="file.url" target="_blank" external />
               </template>
             </div>
-            <a v-else-if="isLink(f)" :href="String(valueOf(f))" target="_blank" rel="noopener noreferrer nofollow" class="break-all text-primary hover:underline">{{ valueOf(f) }}</a>
+            <span v-else-if="isLink(f)" class="grid justify-items-start gap-1"><a v-for="l in String(valueOf(f)).split('\n')" :key="l" :href="l" target="_blank" rel="noopener noreferrer nofollow" class="break-all text-primary hover:underline">{{ l }}</a></span>
             <a v-else-if="f.type === 'email'" :href="`mailto:${valueOf(f)}`" class="text-primary hover:underline">{{ valueOf(f) }}</a>
             <span v-else-if="f.type === 'color'" class="flex items-center gap-2"><i class="size-4 rounded border border-default" :style="{ background: String(valueOf(f)) }" />{{ valueOf(f) }}</span>
             <div v-else-if="f.type === 'rich_text'" class="fw-md" v-html="renderMarkdown(String(valueOf(f)))" />

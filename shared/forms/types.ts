@@ -168,6 +168,8 @@ export type FormField = {
   columns?: FieldOption[];
   /** matrix: tick several columns per row. */
   multiPerRow?: boolean;
+  /** url: takes several links, kept one per line. */
+  multiple?: boolean;
   /** single_choice, multi_choice: an "Other" box. Stored as `other:<text>`. */
   allowOther?: boolean;
   randomize?: boolean;

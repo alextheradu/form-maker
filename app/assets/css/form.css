@@ -1513,6 +1513,15 @@ select.fw-input {
   padding: 10px 12px;
   outline: none;
 }
+.fw-to-fix {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+textarea.fw-links {
+  min-height: calc(92px * var(--fw-input-scale));
+}
 .fw-secret {
   display: flex;
   align-items: center;

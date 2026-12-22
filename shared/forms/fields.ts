@@ -70,6 +70,10 @@ export function safeRegex(pattern: string) {
   }
 }
 
+/** Links typed or pasted together, apart by spaces, new lines or commas. */
+export const splitLinks = (raw: string) => raw.split(/\s+|,(?=\s|https?:|$)/i).filter(Boolean);
+const fullLink = (v: string) => (!/^[a-z]+:\/\//i.test(v) && /^[\w-]+(\.[\w-]+)+/.test(v) ? `https://${v}` : v);
+
 function choiceValue(raw: unknown, f: FormField) {
   if (typeof raw !== "string") return err("Pick one");
   if (!raw) return ok(null);
@@ -230,14 +234,17 @@ export const FIELDS: Record<FieldType, Spec> = {
     label: "URL",
     icon: "i-lucide-link",
     defaults: () => ({ label: "Link", placeholder: "https://" }),
-    validate: (raw) => {
+    validate: (raw, f) => {
       if (blank(raw)) return ok(null);
       if (typeof raw !== "string") return err("Enter a link");
-      let v = raw.trim();
-      if (!v) return ok(null);
-      if (!/^[a-z]+:\/\//i.test(v) && /^[\w-]+(\.[\w-]+)+/.test(v)) v = `https://${v}`;
-      if (v.length > 2000 || !isHttpUrl(v)) return err("Enter a full link starting with https://");
-      return ok(v);
+      const links = splitLinks(raw);
+      if (!links.length) return ok(null);
+      if (!f.multiple && links.length > 1 && links.every((l) => isHttpUrl(fullLink(l)))) return err("This takes one link, so pick your best one");
+      if (links.length > 20) return err("Keep it to 20 links");
+      const full = (f.multiple ? links : [raw.trim()]).map(fullLink);
+      const wrong = full.find((l) => l.length > 2000 || !isHttpUrl(l));
+      if (wrong) return err(f.multiple && full.length > 1 ? `"${wrong.slice(0, 60)}" isn't a link` : "Enter a full link starting with https://");
+      return ok([...new Set(full)].join("\n"));
     },
   },
   number: {

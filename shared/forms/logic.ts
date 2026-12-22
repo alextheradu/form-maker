@@ -588,6 +588,7 @@ function cleanField(f: Record<string, unknown>, id: string, type: FormField["typ
   const width = pickOne(f.width, FIELD_WIDTHS);
   if (width && width !== "full") field.width = width;
 
+  if (type === "url" && f.multiple === true) field.multiple = true;
   if (takesOptions(type)) {
     const seen = new Set<string>();
     field.options = cleanOptions(f.options, seen);

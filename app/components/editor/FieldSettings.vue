@@ -134,6 +134,7 @@ const correct = computed<string | string[] | undefined>({
       <EditorRichInput v-if="visible" v-model="help" label="Caption" placeholder="Extra detail under the label" :rows="1" />
       <UFormField v-if="['short_text', 'long_text', 'email', 'phone', 'url', 'github', 'number', 'dropdown', 'multi_select', 'password', 'submission_picker', 'record_picker'].includes(f.type)" label="Placeholder"><UInput v-model="placeholder" /></UFormField>
       <PanelToggle v-if="visible" v-model="required" label="Required" />
+      <PanelToggle v-if="f.type === 'url'" label="Allow several links" :model-value="f.multiple" @update:model-value="set({ multiple: $event || undefined })" />
       <PanelToggle v-if="visible" label="Show label" :model-value="!f.hideLabel" @update:model-value="set({ hideLabel: !$event })" />
 
       <div v-if="f.type === 'heading' || f.type === 'statement'" class="grid grid-cols-2 gap-3">
