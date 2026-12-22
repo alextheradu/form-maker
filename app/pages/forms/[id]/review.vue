@@ -72,7 +72,7 @@ async function finish() {
         <div class="p-6"><ResultsAnswers :definition="current.definition!" :answers="current.response!.answers" :folded="current.response!.folded" :files="current.files ?? []" :scored="current.scored" :parts="parts" can-rate @rate="rate" /></div>
         <footer class="sticky bottom-0 flex items-center justify-between rounded-b-lg border-t border-default bg-default px-6 py-3">
           <span v-if="current.scored?.length" class="text-sm text-muted">{{ complete ? "Every scored question is rated" : "Rate each scored question" }}</span>
-          <ResultsStars v-else :model-value="overall" label="Your score" size="lg" @update:model-value="rate(null, $event ?? 0)" />
+          <ResultsStars v-else :model-value="overall" label="Your score" @update:model-value="rate(null, $event ?? 0)" />
           <div class="flex gap-2"><UButton color="neutral" variant="ghost" label="Skip" :disabled="loading" @click="finish" /><UButton label="Next" trailing-icon="i-lucide-arrow-right" :disabled="!complete" :loading="loading" @click="finish" /></div>
         </footer>
       </article>

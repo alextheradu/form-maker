@@ -48,6 +48,12 @@ const name = computed(() => r.value?.snapshot?.name || r.value?.snapshot?.email 
 const index = computed(() => props.ids.indexOf(id.value ?? ""));
 const go = (by: number) => props.ids[index.value + by] && (id.value = props.ids[index.value + by]!);
 const mayJudge = computed(() => !!detail.value?.canDecide && !["draft", "withdrawn"].includes(r.value!.status) && (!r.value!.own || detail.value.allowSelfDecide));
+const whyNot = computed(() => {
+  if (!detail.value?.canDecide || mayJudge.value) return null;
+  if (r.value!.status === "draft") return "They're still filling this in. You can score it once it's sent.";
+  if (r.value!.status === "withdrawn") return "They took this back, so it can't be scored.";
+  return "This is your own response, so someone else has to score and decide it. To try it yourself, turn on \"Let reviewers decide their own response\" in Settings, under Reviewing.";
+});
 const mine = computed(() => detail.value?.scores.find((s) => s.mine));
 const others = computed(() => detail.value?.scores.filter((s) => !s.mine) ?? []);
 const otherParts = computed(() => {
@@ -62,7 +68,8 @@ const facts = computed(() => {
     ["Slack ID", r.value?.snapshot?.slackId],
     ["Verification", r.value?.respondent?.verificationStatus?.replace(/_/g, " ")],
     ["Quiz score", detail.value && maxQuizScore(detail.value.definition) ? `${r.value!.score ?? 0} of ${maxQuizScore(detail.value.definition)}` : null],
-    ["Review score", r.value?.reviewScore ? `${r.value.reviewScore.toFixed(1)} of 5` : null],
+    // Always there, so the first score doesn't push the stars out from under the mouse.
+    ["Review score", r.value?.reviewScore ? `${r.value.reviewScore.toFixed(1)} of 5` : detail.value?.canDecide && r.value?.status !== "draft" ? "Not scored yet" : null],
     ["Time taken", fmtDuration(m?.duration)],
     ...Object.entries(m?.variables ?? {}).map(([k, v]) => [k, String(v)]),
     ...Object.entries(m?.url ?? {}).map(([k, v]) => [`?${k}`, v]),
@@ -127,8 +134,8 @@ const menu = computed(() => [
           <p class="flex items-center gap-2 text-sm text-muted"><ResultsStatus v-if="detail.canDecide || r.status === 'draft'" :value="r.status" />{{ r.submittedAt ? fmtDateTime(r.submittedAt) : `Last edited ${timeAgo(r.updatedAt)}` }}</p>
           <dl v-if="facts.length" class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3"><div v-for="[k, v] in facts" :key="k" class="min-w-0"><dt class="text-xs text-muted">{{ k }}</dt><dd class="truncate" :title="v">{{ v }}</dd></div></dl>
           <ResultsDecision v-if="mayJudge" :form-id="formId" :response-id="r.id" :status="r.status" :notify-default="detail.notifyDefault" @decided="changed" />
-          <p v-else-if="detail.canDecide && r.own" class="text-sm text-muted">This is your own response, so someone else has to decide it.</p>
-          <div v-if="detail.canDecide && !detail.scored.length" class="flex items-center gap-3 text-sm"><ResultsStars :model-value="mine?.score" label="Your score" :readonly="!mayJudge" @update:model-value="rate(null, $event ?? 0)" /><span v-if="others.length" class="text-muted">Others: {{ others.map((s) => `${s.name ?? "Someone"} ${s.score}`).join(", ") }}</span></div>
+          <p v-else-if="whyNot" class="text-sm text-muted">{{ whyNot }}</p>
+          <div v-if="detail.canDecide && !detail.scored.length && (mayJudge || others.length)" class="flex items-center gap-3 text-sm"><ResultsStars :model-value="mine?.score" label="Your score" :readonly="!mayJudge" @update:model-value="rate(null, $event ?? 0)" /><span v-if="others.length" class="text-muted">Others: {{ others.map((s) => `${s.name ?? "Someone"} ${s.score}`).join(", ") }}</span></div>
         </div>
         <UTabs v-model="tab" variant="link" color="neutral" size="sm" :content="false" :items="[{ label: 'Answers', value: 'answers' }, { label: 'Activity', value: 'activity', badge: detail.events.length || undefined }]" :ui="{ list: 'px-4' }" />
         <div class="p-5">

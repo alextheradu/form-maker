@@ -69,7 +69,7 @@ const average = (xs: number[] | undefined) => (xs?.length ? xs.reduce((a, b) => 
             <ul v-else-if="Array.isArray(valueOf(f)) || f.type === 'matrix'" class="grid gap-0.5"><li v-for="(line, i) in displayAnswer(f, valueOf(f)).split(f.type === 'matrix' || f.type === 'consent' ? '; ' : ', ')" :key="i">{{ line }}</li></ul>
             <p v-else class="whitespace-pre-wrap break-words">{{ displayAnswer(f, valueOf(f), fileMap) }}</p>
           </dd>
-          <div v-if="scoredBy.has(f.id)" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+          <div v-if="scoredBy.has(f.id) && (canRate || parts?.[f.id] || otherParts?.[f.id])" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             <ResultsStars :model-value="parts?.[f.id]" :label="`Rate: ${stripMarkdown(f.label)}`" :readonly="!canRate" @update:model-value="emit('rate', f.id, $event ?? 0)" />
             <span v-if="average(otherParts?.[f.id]) !== null">Others: {{ average(otherParts?.[f.id])!.toFixed(1) }}</span>
             <span v-if="scoredBy.get(f.id)!.weight > 1">Counts {{ scoredBy.get(f.id)!.weight }}x</span>
