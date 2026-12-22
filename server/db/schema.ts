@@ -267,6 +267,48 @@ export const integrations = pgTable(
   (t) => [index("integrations_form_idx").on(t.formId)],
 );
 
+// ---------- AI apps connected over MCP (server/utils/oauth.ts) ----------
+
+/** Apps that registered themselves. Ones that host their own metadata document aren't stored. */
+export const oauthClients = pgTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+/** Handed to an app once someone approves it, and swapped for tokens within minutes. */
+export const oauthCodes = pgTable("oauth_codes", {
+  hash: text("hash").primaryKey(),
+  clientId: text("client_id").notNull(),
+  clientName: text("client_name").notNull(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  challenge: text("challenge").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+/** An app someone connected. Deleting it disconnects the app at once. */
+export const oauthGrants = pgTable(
+  "oauth_grants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    clientName: text("client_name").notNull(),
+    refreshHash: text("refresh_hash").notNull(),
+    previousHash: text("previous_hash"),
+    refreshedAt: timestamp("refreshed_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("oauth_grants_user_idx").on(t.userId), index("oauth_grants_refresh_idx").on(t.refreshHash)],
+);
+
+export type OauthGrant = typeof oauthGrants.$inferSelect;
 export type Integration = typeof integrations.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Form = typeof forms.$inferSelect;

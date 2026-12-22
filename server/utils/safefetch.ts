@@ -46,9 +46,9 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
 }
 
 /** fetch() that checks every hop is public, follows at most 3 redirects, and gives up after `timeoutMs`. */
-export async function safeFetch(raw: string, init: RequestInit & { timeoutMs?: number; maxBytes?: number } = {}): Promise<{ res: Response; body: Buffer }> {
+export async function safeFetch(raw: string, init: RequestInit & { timeoutMs?: number; maxBytes?: number; maxRedirects?: number } = {}): Promise<{ res: Response; body: Buffer }> {
   let url = raw;
-  for (let hop = 0; hop < 4; hop++) {
+  for (let hop = 0; hop <= (init.maxRedirects ?? 3); hop++) {
     await assertPublicUrl(url);
     const res = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(init.timeoutMs ?? 10_000) });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {

@@ -2,7 +2,7 @@ export default defineEventHandler(async (event) => {
   const { code, state, error } = getQuery(event);
   let saved: { state?: string; next?: string } = {};
   try {
-    saved = JSON.parse(getCookie(event, "fw_oauth") ?? "{}");
+    saved = JSON.parse(Buffer.from(getCookie(event, "fw_oauth") ?? "", "base64url").toString("utf8") || "{}");
   } catch {
     saved = {};
   }

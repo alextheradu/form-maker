@@ -13,6 +13,7 @@ import { displayAnswer } from "../shared/forms/fields";
 import { fromTemplate } from "../shared/forms/templates";
 import { DEFAULT_THEME, sanitizeTheme, sanitizeCss } from "../shared/theme/schema";
 import { googleFontHrefs, scopeCss, themeVars } from "../shared/theme/css";
+import { droppedQuestions, fromPlain, toPlain } from "../shared/ai/convert";
 import { asTheme, themePrompt } from "../shared/ai/theme";
 import { readReply } from "../shared/ai/schema";
 import { contrast, over } from "../shared/theme/contrast";
@@ -382,4 +383,29 @@ test("links: one, or several when allowed", () => {
   assert.match((check("a.co and b.co", true) as { error: string }).error, /"and" isn't a link/);
   assert.deepEqual(check("  ", true), { value: null });
   assert.equal(sanitizeDefinition({ pages: [{ id: "p_a", fields: [{ id: "f_a", type: "url", label: "x", multiple: true }, { id: "f_b", type: "email", label: "y", multiple: true }] }] }).pages[0]!.fields.filter((f) => f.multiple).length, 1);
+});
+
+test("AI edits: questions keep what the AI wasn't told about", () => {
+  const def = sanitizeDefinition({
+    pages: [
+      { id: "p_a", title: "One", jumps: [], fields: [{ id: "f_a", type: "single_choice", label: "Snack", ref: "snack", required: true, help: "Pick", options: [{ id: "o_x", label: "Chips" }, { id: "o_y", label: "Fruit" }] }, { id: "f_b", type: "short_text", label: "Why", showIf: { match: "all", conditions: [{ source: "f_a", op: "equals", value: "o_x" }] } }] },
+      { id: "p_b", kind: "review", fields: [] },
+    ],
+    endings: [{ id: "e_a", title: "Bye", body: "Done", showPdf: true }],
+  });
+  assert.deepEqual(sanitizeDefinition(fromPlain(toPlain(def), def)), def);
+  const next = sanitizeDefinition(
+    fromPlain({ endingTitle: "Thanks", pages: [{ id: "p_a", title: "", fields: [{ id: "f_b", label: "Tell us why" }, { id: "f_a", help: "", options: ["Fruit", "Nuts"] }, { type: "email", label: "Email", ref: "Your Email" }, { id: "f_b", type: "url", label: "Copy" }, { type: "payment", label: "Pay" }, null, { type: "nope" }] }, { id: "p_b" }] }, def),
+  );
+  const [b, a, email, copy, ...rest] = next.pages[0]!.fields;
+  assert.equal(b!.label, "Tell us why");
+  assert.equal(b!.showIf?.conditions[0]?.source, "f_a");
+  assert.deepEqual([a!.label, a!.ref, a!.required, a!.help, a!.options?.map((o) => o.label), a!.options?.[0]?.id], ["Snack", "snack", true, undefined, ["Fruit", "Nuts"], "o_y"]);
+  assert.deepEqual([email!.type, email!.ref], ["email", "your_email"]);
+  assert.ok(copy!.type === "url" && copy!.id !== "f_b" && !rest.length);
+  assert.equal(next.pages[0]!.title, undefined);
+  assert.equal(next.pages[1]!.kind, "review");
+  assert.deepEqual([next.endings?.[0]?.title, next.endings?.[0]?.body, next.endings?.[0]?.showPdf], ["Thanks", "Done", true]);
+  assert.deepEqual(droppedQuestions(def, sanitizeDefinition(fromPlain({ pages: [{ id: "p_a", fields: [{ id: "f_a" }] }] }, def))), ["Why"]);
+  assert.equal(fromPlain({ pages: "x" }).pages.length, 1);
 });

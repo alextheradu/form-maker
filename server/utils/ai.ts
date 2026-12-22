@@ -479,7 +479,8 @@ export async function pastedTheme(reply: string, user: { id: string }) {
   return { ...(await finishTheme(raw, user)), sources: [] as string[] };
 }
 
-async function finishTheme(raw: Record<string, unknown>, user: { id: string }) {
+/** The last steps for any theme an AI made. */
+export async function finishTheme(raw: Record<string, unknown>, user: { id: string }) {
   const { theme, missing } = await importAssets(sanitizeTheme(raw, DEFAULT_THEME), user);
   return { theme: sanitizeTheme(tidyTheme(theme)), missing };
 }

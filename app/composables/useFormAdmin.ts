@@ -157,11 +157,30 @@ export function createFormAdmin(id: string) {
     if (data.value) data.value.url = data.value.url.replace(/\/f\/[^/]+$/, `/f/${res.form.slug}`);
   }
 
+  /** Takes over changes made somewhere else, like by a connected AI. True if there were any. */
+  async function catchUp(): Promise<boolean> {
+    if (!form.value || pending.size || inflight || saveError.value) return false;
+    const known = form.value.updatedAt;
+    const { updatedAt } = await $fetch<{ updatedAt: string }>(`/api/forms/${id}/stamp`);
+    // Someone may have started typing while we asked.
+    if (updatedAt === known || form.value.updatedAt !== known || pending.size || inflight) return false;
+    const { form: fresh } = await $fetch<AdminData>(`/api/forms/${id}`);
+    if (pending.size || inflight) return false;
+    const same = (["title", "description", "definition", "theme", "settings"] as const).every((k) => JSON.stringify(fresh[k]) === JSON.stringify(form.value![k]));
+    ready = false;
+    if (same) Object.assign(form.value, { updatedAt: fresh.updatedAt, dirty: fresh.dirty });
+    else form.value = structuredClone(fresh);
+    if (data.value) data.value.form = fresh;
+    await nextTick();
+    ready = true;
+    return !same;
+  }
+
   /** Server-owned fields only (status, slug, flags), without touching the draft being edited. */
   function applyServer(f: EditorForm) {
     if (!form.value) return;
     ready = false;
-    Object.assign(form.value, { status: f.status, slug: f.slug, dirty: f.dirty, published: f.published, publishedVersionId: f.publishedVersionId, hasPassword: f.hasPassword });
+    Object.assign(form.value, { status: f.status, slug: f.slug, dirty: f.dirty, published: f.published, publishedVersionId: f.publishedVersionId, hasPassword: f.hasPassword, updatedAt: f.updatedAt });
     if (data.value) data.value.form = f;
     nextTick(() => (ready = true));
   }
@@ -169,7 +188,7 @@ export function createFormAdmin(id: string) {
   const publicUrl = computed(() => data.value?.url ?? "");
   const previewUrl = computed(() => (form.value ? `/f/${form.value.slug}?preview=1` : ""));
 
-  return { id, data, form, role, can, saving, saveError, savedAt, problems, load, save, flush, publish, discard, restoreVersion, setStatus, changeSlug, applyServer, publicUrl, previewUrl };
+  return { id, data, form, role, can, saving, saveError, savedAt, problems, load, save, flush, publish, discard, restoreVersion, setStatus, changeSlug, applyServer, catchUp, publicUrl, previewUrl };
 }
 
 export function provideFormAdmin(ctx: FormAdmin) {

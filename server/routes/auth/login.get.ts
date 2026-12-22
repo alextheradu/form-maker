@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
 
   const state = crypto.randomUUID();
   const secure = env.baseUrl.startsWith("https://");
-  setCookie(event, "fw_oauth", JSON.stringify({ state, next }), { httpOnly: true, secure, sameSite: "lax", maxAge: 600, path: "/" });
+  // base64url, because a cookie would otherwise escape every character of an address.
+  setCookie(event, "fw_oauth", Buffer.from(JSON.stringify({ state, next })).toString("base64url"), { httpOnly: true, secure, sameSite: "lax", maxAge: 600, path: "/" });
   return sendRedirect(event, authorizeUrl(state, extra));
 });

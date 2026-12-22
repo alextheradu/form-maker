@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useEventListener } from "@vueuse/core";
+import { useEventListener, useIntervalFn } from "@vueuse/core";
 // The frame around every tab of a form: name, tabs, undo, preview and publish.
 definePageMeta({ middleware: "auth", layout: "blank" });
 const route = useRoute();
@@ -72,6 +72,14 @@ const menu = computed(() => [
     { label: "Open live form", icon: "i-lucide-external-link", disabled: !form.value?.published, to: admin.publicUrl.value, target: "_blank" },
   ],
 ]);
+
+// Someone else, or a connected AI, may be changing this form too.
+async function catchUp() {
+  if (document.visibilityState !== "visible" || !can("editor")) return;
+  if (await admin.catchUp().catch(() => false)) notifyInfo("Updated with changes made elsewhere");
+}
+const watching = useIntervalFn(catchUp, 5000, { immediate: false });
+onMounted(watching.resume);
 
 onBeforeRouteLeave(() => admin.flush());
 useEventListener(import.meta.client ? window : null, "beforeunload", (e: BeforeUnloadEvent) => {

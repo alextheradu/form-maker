@@ -12,7 +12,7 @@ A form builder for Hack Club: a drag-and-drop editor, logic, your own design, Ha
 
 **Logic.** Show or hide fields and pages, and branch between pages and endings on a map. Rules can read any earlier answer, a calculation, the quiz score, a URL parameter or the person's Hack Club account. Any text can include earlier answers.
 
-**Design.** Plain, card, image beside, image behind, one question at a time, or chat. Backgrounds, fonts, colors, corners, frames and custom CSS. With your own AI key it can design a theme from a description, a GitHub repo, a website or screenshots, and write whole forms. Without a key, copy a ready-made prompt into Claude, ChatGPT or any agent and paste its reply. Either way the result is checked for readable text and stray CSS, and shown on a form before you use it.
+**Design.** Plain, card, image beside, image behind, one question at a time, or chat. Backgrounds, fonts, colors, corners, frames and custom CSS. With your own AI key it can design a theme from a description, a GitHub repo, a website or screenshots, and write whole forms. Without a key, copy a ready-made prompt into Claude, ChatGPT or any agent and paste its reply. Or connect Claude, ChatGPT or any MCP client to `/mcp` and it writes and designs forms directly, as drafts, after signing in with your account. Either way the result is checked for readable text and stray CSS, and shown on a form before you use it.
 
 **Hack Club.** Sign in with Hack Club Auth. Limit a form to verified or YSWS-eligible people, and fill in (and lock) names, emails, Slack IDs and addresses from their account.
 
@@ -54,6 +54,7 @@ Nuxt 4, Nuxt UI, Drizzle on Postgres, and nuxt-auth-utils for sessions.
 |---|---|
 | `shared/forms/` | The form engine: fields and their validation, logic, formulas, scoring, row layout. The browser and server run the same code, and the server checks everything again. |
 | `shared/theme/` | Theme schema, presets, the CSS variables they turn into, and the clean-up for AI-made themes. |
+| `server/utils/{oauth,mcp}.ts` | Signing AI apps in, and what they can do. |
 | `shared/ai/` | What an AI is told and the format it answers in, for the built-in AI and for pasted prompts. |
 | `server/` | API, Hack Club sign-in, uploads, notifications, integrations, the AI designer. |
 | `app/components/form/` | The form people fill in. The editor's canvas renders the same components. |

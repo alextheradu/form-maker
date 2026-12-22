@@ -96,5 +96,6 @@ export function respondentOf(user: User | null): Respondent {
 /** A path on this site to send someone back to after signing in. Anything else becomes "/". */
 export function safeNext(next: unknown): string {
   if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  return next.slice(0, 1000);
+  // Long enough for an AI app's sign-in request, short enough to fit in a cookie.
+  return next.length <= 2800 ? next : "/";
 }

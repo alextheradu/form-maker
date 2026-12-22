@@ -39,7 +39,8 @@ const folderMenu = (f: { id: string; name: string }) => [
   ],
 ];
 const keyOpen = ref(false);
-const account = computed(() => [[{ label: me.value?.user?.email ?? "", type: "label" as const }], [...(me.value?.canCreate ? [{ label: `${meta.value?.ai.name ?? "AI"} key`, icon: "i-lucide-key-round", onSelect: () => void (keyOpen.value = true) }] : []), { label: "Sign out", icon: "i-lucide-log-out", onSelect: () => logout() }]]);
+const { open: appsOpen } = useAiApps();
+const account = computed(() => [[{ label: me.value?.user?.email ?? "", type: "label" as const }], [...(me.value?.canCreate ? [{ label: "Connect your AI", icon: "i-lucide-plug", onSelect: () => void (appsOpen.value = true) }, { label: `${meta.value?.ai.name ?? "AI"} key`, icon: "i-lucide-key-round", onSelect: () => void (keyOpen.value = true) }] : []), { label: "Sign out", icon: "i-lucide-log-out", onSelect: () => logout() }]]);
 const main = [
   { label: "All forms", icon: "i-lucide-files", to: "/dashboard", on: () => route.path === "/dashboard" && !route.query.folder && !route.query.show },
   { label: "Shared with me", icon: "i-lucide-users", to: "/dashboard?show=shared", on: () => route.query.show === "shared" },
