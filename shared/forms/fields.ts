@@ -753,6 +753,9 @@ const optLabel = (field: FormField, v: string) =>
   v.startsWith(OTHER_PREFIX) ? `Other: ${v.slice(OTHER_PREFIX.length)}` : (field.options?.find((o) => o.id === v)?.label ?? v);
 
 /** Human-readable answer, for the inbox, the table, CSV, emails and Slack. */
+/** Answers the team can correct. The rest are files, money, bookings or picks from live records. */
+export const isCorrectable = (t: FieldType) => isInput(t) && !isUpload(t) && !["payment", "password", "schedule", "submission_picker", "record_picker"].includes(t);
+
 export function displayAnswer(field: FormField, value: AnswerValue | undefined, files?: Map<string, FileRef>): string {
   if (value === null || value === undefined || value === "") return "";
   switch (field.type) {

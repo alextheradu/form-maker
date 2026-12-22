@@ -1522,6 +1522,26 @@ select.fw-input {
 textarea.fw-links {
   min-height: calc(92px * var(--fw-input-scale));
 }
+/* Editing a response: just the inputs, no page around them. */
+.results-edit .fw-root {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+.results-edit :is(.fw-bg, .fw-chrome-bar) {
+  display: none;
+}
+.results-edit :is(.fw-stage, .fw-main, .fw-shell, .fw-card, .fw-card-inner) {
+  display: block;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
 .fw-secret {
   display: flex;
   align-items: center;

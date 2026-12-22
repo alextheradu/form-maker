@@ -18,7 +18,7 @@ function describe(e: ActivityEvent) {
         ? m.score
           ? `scored it ${m.score} of 5${m.blind ? " with the name hidden" : ""}`
           : "cleared their score"
-        : ({ edit: "edited their answers", notify: "got a message", comment: "left a note" }[e.kind] ?? e.kind);
+        : ({ edit: m.by === "team" ? "edited the answers" : "edited their answers", notify: "got a message", comment: "left a note" }[e.kind] ?? e.kind);
   return { who, did };
 }
 async function add() {
@@ -44,6 +44,10 @@ async function add() {
       <li v-for="e in [...events].reverse()" :key="e.id" class="text-sm">
         <p><span class="font-medium">{{ describe(e).who }}</span> {{ describe(e).did }} <span class="text-xs text-muted" :title="fmtDateTime(e.createdAt)">{{ timeAgo(e.createdAt) }}</span></p>
         <p v-if="e.body && e.kind !== 'notify'" class="mt-1 whitespace-pre-wrap rounded-md bg-elevated/60 px-3 py-2">{{ e.body }}</p>
+        <details v-for="(c, i) in (e.meta.changes as { label: string; from: string; to: string }[] | undefined) ?? []" :key="`c${i}`" class="mt-1 rounded-md bg-elevated/60 px-3 py-2">
+          <summary class="cursor-pointer">{{ c.label }}</summary>
+          <dl class="mt-2 grid gap-2"><div v-for="[k, v] in [['Before', c.from], ['After', c.to]]" :key="k"><dt class="text-xs text-muted">{{ k }}</dt><dd class="whitespace-pre-wrap break-words">{{ v || "No answer" }}</dd></div></dl>
+        </details>
         <p v-for="(l, i) in (e.meta.lines as string[] | undefined) ?? []" :key="i" class="mt-0.5 text-xs text-muted">{{ l }}</p>
       </li>
     </ol>

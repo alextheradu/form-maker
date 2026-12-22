@@ -25,6 +25,8 @@ const { ask } = useConfirm();
 const detail = ref<Detail | null>(null);
 const error = ref<string | null>(null);
 const tab = ref("answers");
+const editing = ref(false);
+const editor = ref<{ dirty: boolean } | null>(null);
 
 async function load() {
   if (!id.value) return;
@@ -37,7 +39,13 @@ async function load() {
     error.value = (e as Error).message;
   }
 }
-watch(id, () => ((detail.value = null), (tab.value = "answers"), load()), { immediate: true });
+watch(id, () => ((detail.value = null), (tab.value = "answers"), (editing.value = false), load()), { immediate: true });
+watch(tab, () => (editing.value = false));
+/** Closing or moving on with changes that aren't saved asks first. */
+async function leave(to: string | null) {
+  if (editing.value && editor.value?.dirty && !(await ask({ title: "Discard your changes?", body: "The answers go back to how they were.", confirm: "Discard", danger: true }))) return;
+  id.value = to;
+}
 function changed() {
   load();
   emit("changed");
@@ -46,7 +54,8 @@ function changed() {
 const r = computed(() => detail.value?.response);
 const name = computed(() => r.value?.snapshot?.name || r.value?.snapshot?.email || "Anonymous");
 const index = computed(() => props.ids.indexOf(id.value ?? ""));
-const go = (by: number) => props.ids[index.value + by] && (id.value = props.ids[index.value + by]!);
+const go = (by: number) => props.ids[index.value + by] && leave(props.ids[index.value + by]!);
+const mayEdit = computed(() => !!detail.value?.canEdit && r.value!.status !== "draft");
 const mayJudge = computed(() => !!detail.value?.canDecide && !["draft", "withdrawn"].includes(r.value!.status) && (!r.value!.own || detail.value.allowSelfDecide));
 const whyNot = computed(() => {
   if (!detail.value?.canDecide || mayJudge.value) return null;
@@ -106,6 +115,7 @@ async function remove() {
 }
 const menu = computed(() => [
   [
+    ...(mayEdit.value ? [{ label: "Edit answers", icon: "i-lucide-pencil", onSelect: () => ((tab.value = "answers"), nextTick(() => (editing.value = true))) }] : []),
     { label: "Copy link", icon: "i-lucide-link", onSelect: () => copyText(`${location.origin}/forms/${props.formId}/results?r=${id.value}`, "Link copied") },
     { label: "Download PDF", icon: "i-lucide-download", to: `/api/forms/${props.formId}/responses/${id.value}/pdf`, external: true, target: "_blank" },
     ...(mayJudge.value && r.value?.status === "submitted" ? [{ label: "Mark as in review", icon: "i-lucide-eye", onSelect: claim }] : []),
@@ -115,7 +125,7 @@ const menu = computed(() => [
 </script>
 
 <template>
-  <USlideover :open="!!id" :title="name" :close="false" :ui="{ content: 'max-w-xl', header: 'px-5 min-h-14 py-0', body: 'p-0 sm:p-0', title: 'truncate' }" @update:open="!$event && (id = null)">
+  <USlideover :open="!!id" :title="name" :close="false" :ui="{ content: 'max-w-xl', header: 'px-5 min-h-14 py-0', body: 'p-0 sm:p-0', title: 'truncate' }" @update:open="!$event && leave(null)">
     <template #header>
       <div class="flex w-full items-center gap-1">
         <DialogTitle class="min-w-0 flex-1 truncate font-medium text-highlighted">{{ name }}</DialogTitle>
@@ -123,7 +133,7 @@ const menu = computed(() => [
         <UButton color="neutral" variant="ghost" icon="i-lucide-chevron-down" aria-label="Next response" :disabled="index === -1 || index >= ids.length - 1" @click="go(1)" />
         <UButton v-if="can('reviewer') && r" color="neutral" variant="ghost" icon="i-lucide-star" :class="r.starred && 'text-warning'" :aria-pressed="r.starred" aria-label="Star" @click="star" />
         <UDropdownMenu :items="menu" :content="{ align: 'end' }"><UButton color="neutral" variant="ghost" icon="i-lucide-ellipsis" aria-label="More" /></UDropdownMenu>
-        <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Close" @click="id = null" />
+        <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Close" @click="leave(null)" />
       </div>
     </template>
     <template #body>
@@ -139,11 +149,13 @@ const menu = computed(() => [
         </div>
         <UTabs v-model="tab" variant="link" color="neutral" size="sm" :content="false" :items="[{ label: 'Answers', value: 'answers' }, { label: 'Activity', value: 'activity', badge: detail.events.length || undefined }]" :ui="{ list: 'px-4' }" />
         <div class="p-5">
-          <ResultsAnswers v-if="tab === 'answers'" :definition="detail.definition" :answers="r.answers" :files="detail.files" :scored="detail.canDecide ? detail.scored : []" :parts="mine?.parts" :other-parts="otherParts" :can-rate="mayJudge" @rate="rate" />
-          <ResultsActivity v-else :events="detail.events" :form-id="formId" :response-id="r.id" :can-comment="can('reviewer')" @added="load" />
-          <div v-if="tab === 'answers' && detail.others.length" class="mt-8 border-t border-default pt-4">
+          <ResultsEdit v-if="editing" ref="editor" :key="r.id" :form-id="formId" :response-id="r.id" :definition="detail.definition" :answers="r.answers" @cancel="editing = false" @saved="((editing = false), changed())" />
+          <div v-else-if="tab === 'answers' && mayEdit" class="-mt-1 mb-3 flex justify-end"><UButton size="sm" color="neutral" variant="outline" icon="i-lucide-pencil" label="Edit answers" @click="editing = true" /></div>
+          <ResultsAnswers v-if="tab === 'answers' && !editing" :definition="detail.definition" :answers="r.answers" :files="detail.files" :scored="detail.canDecide ? detail.scored : []" :parts="mine?.parts" :other-parts="otherParts" :can-rate="mayJudge" @rate="rate" />
+          <ResultsActivity v-else-if="tab === 'activity'" :events="detail.events" :form-id="formId" :response-id="r.id" :can-comment="can('reviewer')" @added="load" />
+          <div v-if="tab === 'answers' && !editing && detail.others.length" class="mt-8 border-t border-default pt-4">
             <h3 class="mb-2 text-xs text-muted">Also from {{ name }}</h3>
-            <button v-for="o in detail.others" :key="o.id" type="button" class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-elevated cursor-pointer" @click="id = o.id">{{ fmtDateTime(o.submittedAt) }}<ResultsStatus :value="o.status" /></button>
+            <button v-for="o in detail.others" :key="o.id" type="button" class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-elevated cursor-pointer" @click="leave(o.id)">{{ fmtDateTime(o.submittedAt) }}<ResultsStatus :value="o.status" /></button>
           </div>
         </div>
       </template>

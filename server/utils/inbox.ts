@@ -11,6 +11,9 @@ export async function requireResponse(event: Parameters<typeof getRouterParam>[0
   return r;
 }
 
+/** The form's calculated values, as they're kept on a response. */
+export const savedVariables = (vars: Record<string, unknown>) => Object.fromEntries(Object.entries(vars).filter(([, v]) => typeof v === "number" || typeof v === "string")) as Record<string, number | string>;
+
 export async function versionDef(versionId: string): Promise<FormDefinition> {
   const [v] = await db.select({ definition: formVersions.definition }).from(formVersions).where(eq(formVersions.id, versionId)).limit(1);
   return v?.definition ?? { pages: [] };

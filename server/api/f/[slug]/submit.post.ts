@@ -130,7 +130,7 @@ export default defineEventHandler(async (event) => {
     url,
     ...(startedAt ? { startedAt, duration: Math.max(0, Math.round((now.getTime() - Date.parse(startedAt)) / 1000)) } : {}),
     ...(ending?.id ? { endingId: ending.id } : {}),
-    variables: Object.fromEntries(Object.entries(walk.env.variables).filter(([, v]) => typeof v === "number" || typeof v === "string")) as Record<string, number | string>,
+    variables: savedVariables(walk.env.variables),
     embedded: body.embedded === true,
   };
 
