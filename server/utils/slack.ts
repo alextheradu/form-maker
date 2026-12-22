@@ -21,11 +21,12 @@ const EXPLAIN: Record<string, string> = {
 async function call(token: string, method: string, body: Record<string, unknown>) {
   const res = await fetch(`${env.slackApiUrl}/${method}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify(body),
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": method === "users.info" ? "application/x-www-form-urlencoded" : "application/json; charset=utf-8" },
+    // Slack only takes JSON for methods that change something.
+    body: method === "users.info" ? new URLSearchParams(body as Record<string, string>) : JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
   });
-  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; team?: string; user?: string };
+  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; team?: string; user?: string | { name?: string; profile?: { display_name?: string } } };
   if (!json.ok) throw Object.assign(new Error(EXPLAIN[json.error ?? ""] ?? `Slack said ${json.error ?? `HTTP ${res.status}`}`), { code: json.error });
   return { ...json, scopes: (res.headers.get("x-oauth-scopes") ?? "").split(",").map((s) => s.trim()) };
 }
@@ -36,10 +37,10 @@ export async function slackIdentity(token: string): Promise<SlackConfig> {
     throw new Error(e.code === "invalid_auth" ? "Slack didn't accept that token" : e.message);
   });
   if (!me.scopes.includes("chat:write")) throw new Error("That bot can't send messages. Give it the chat:write permission and reinstall it");
-  return { team: me.team ?? "", bot: me.user ?? "", canInvite: me.scopes.includes("channels:manage") || me.scopes.includes("channels:write.invites") };
+  return { team: me.team ?? "", bot: typeof me.user === "string" ? me.user : "", canInvite: me.scopes.includes("channels:manage") || me.scopes.includes("channels:write.invites") };
 }
 
-export type SlackBot = { post: (channel: string, text: string) => Promise<void>; dm: (slackId: string, text: string) => Promise<void>; invite: (channel: string, slackId: string) => Promise<void> };
+export type SlackBot = { post: (channel: string, text: string) => Promise<void>; dm: (slackId: string, text: string) => Promise<void>; invite: (channel: string, slackId: string) => Promise<void>; nameOf: (slackId: string) => Promise<string | null> };
 
 /** The form's bot, or null if it has none. Problems are kept for the Integrate tab to show. */
 export async function slackBot(formId: string): Promise<SlackBot | null> {
@@ -66,5 +67,10 @@ export async function slackBot(formId: string): Promise<SlackBot | null> {
     post: (channel, text) => run("chat.postMessage", { channel, text, unfurl_links: false }),
     dm: (slackId, text) => run("chat.postMessage", { channel: slackId, text, unfurl_links: false, unfurl_media: false }),
     invite: (channel, slackId) => run("conversations.invite", { channel, users: slackId }),
+    // Needs users:read, which bots connected earlier may not have. Not knowing is fine.
+    nameOf: async (slackId) => {
+      const { user } = await call(unseal(row.secret), "users.info", { user: slackId }).catch(() => ({ user: undefined }));
+      return typeof user === "object" ? user.profile?.display_name || user.name || null : null;
+    },
   };
 }

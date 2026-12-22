@@ -16,6 +16,7 @@ import { asTheme, themePrompt } from "../shared/ai/theme";
 import { readReply } from "../shared/ai/schema";
 import { contrast, over } from "../shared/theme/contrast";
 import { tidyCss, tidyTheme } from "../shared/theme/tidy";
+import { answerLookup, messageTokens, missingAnswers, renderMessage, renderPlain } from "../shared/forms/messages";
 import { PRESETS } from "../shared/theme/presets";
 import { renderMarkdown, stripMarkdown } from "../shared/forms/markdown";
 import type { FormField, Respondent } from "../shared/forms/types";
@@ -353,4 +354,19 @@ test("scoring: averages per question across reviewers, then by weight; settings 
   assert.equal(combineScores(now, []).total, null);
   assert.deepEqual(scoredFields(withScoring(def, { scoring: {} })), []);
   assert.ok(!JSON.stringify(publicDefinition(now)).includes("Detail"));
+});
+
+test("messages: fill-ins, Slack names, and nothing people type gets expanded", () => {
+  const def = sanitizeDefinition({ pages: [{ id: "p_a", fields: [{ id: "f_a", type: "short_text", label: "What should we **call** you?", ref: "nick" }, { id: "f_p", type: "password", label: "Code", ref: "code" }] }] });
+  const old = sanitizeDefinition({ pages: [{ id: "p_a", fields: [{ id: "f_a", type: "short_text", label: "Name", ref: "before" }] }] });
+  const c = { name: "Ada Lovelace", email: "a@b.co", slackId: "U1", form: "Crew *A*", reviewerSlackId: null, reviewerName: "Bo", note: "Nice {link} $& <!here>", link: "https://x.y/f", answer: answerLookup(def, old, { f_a: "<!channel> {email} $1", f_p: true }) };
+  assert.equal(renderMessage("Hey {slack}! {answer.nick}{note}", c), "Hey <@U1>! &lt;!channel&gt; {email} $1\n> Nice {link} $&amp; &lt;!here&gt;");
+  assert.equal(renderPlain("*Hey* {slack}, {name}, {full_name}: {form} by {reviewer}. {nope} {answer.gone}", c), "Hey there, Ada, Ada Lovelace: Crew *A* by Bo. {nope}");
+  assert.equal(renderPlain("{slack}", { ...c, slackName: "ada.l" }), "@ada.l");
+  assert.equal(renderPlain("{answer.before}|{answer.code}", c), "<!channel> {email} $1|");
+  assert.deepEqual(missingAnswers("{answer.nick} {answer.gone} {answer.code}", def), ["{answer.gone}", "{answer.code}"]);
+  const tokens = messageTokens(def, { decision: false });
+  assert.equal(tokens[0]!.token, "{slack}");
+  assert.deepEqual(tokens.at(-1), { token: "{answer.nick}", label: "What should we call you?", help: "Their answer" });
+  assert.ok(!tokens.some((t) => t.token === "{note}"));
 });

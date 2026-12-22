@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { allFields } from "#shared/forms/logic";
+import { messageTokens } from "#shared/forms/messages";
 import { EMAIL } from "#shared/forms/fields";
 
 const { form, data } = useFormAdmin();
@@ -12,6 +13,7 @@ const notifyEmails = computed({
     s.value.notifyEmails = v.map((x) => x.trim().toLowerCase()).filter((x) => EMAIL.test(x));
   },
 });
+const tokens = computed(() => messageTokens(form.value!.definition, { decision: false }));
 const sendTo = computed(() => [{ label: "Their Hack Club email", value: "account" }, ...allFields(form.value!.definition).filter((f) => f.type === "email").map((f) => ({ label: plain(f.label), value: f.id }))]);
 </script>
 
@@ -25,8 +27,8 @@ const sendTo = computed(() => [{ label: "Their Hack Club email", value: "account
       <PanelToggle v-model="s.emailConfirmation.enabled" label="Send a confirmation" :disabled="!enabled" />
       <template v-if="s.emailConfirmation.enabled">
         <UFormField label="Send to"><USelect :model-value="s.emailConfirmation.fieldId ?? 'account'" :items="sendTo" class="max-w-xs" @update:model-value="s.emailConfirmation.fieldId = $event === 'account' ? undefined : $event" /></UFormField>
-        <UFormField label="Subject"><UInput v-model="s.emailConfirmation.subject" /></UFormField>
-        <UFormField label="Message" description="{name} is their first name and {form} is the form's title."><UTextarea v-model="s.emailConfirmation.body" autoresize :rows="5" /></UFormField>
+        <UFormField label="Subject"><SettingsTokenText v-model="s.emailConfirmation.subject" :tokens="tokens" label="Subject" line /></UFormField>
+        <UFormField label="Message" description="Type { to fill in their Slack username, an answer and more."><SettingsTokenText v-model="s.emailConfirmation.body" :tokens="tokens" label="Message" :rows="5" /></UFormField>
         <PanelToggle v-model="s.emailConfirmation.includeAnswers" label="Include a copy of their answers" />
       </template>
     </SettingsGroup>

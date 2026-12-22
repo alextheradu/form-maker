@@ -71,8 +71,8 @@ export const cleanStripeConfig = (raw: unknown): StripeConfig | null => {
 };
 export const STRIPE_SECRET = /^(sk|rk)_(test|live)_\w{10,}$/;
 export const SLACK_BOT_TOKEN = /^xoxb-[\w-]{20,300}$/;
-/** What the bot is allowed to do: post, message people, and invite them to channels. */
-const SLACK_SCOPES = ["chat:write", "chat:write.public", "im:write", "channels:manage", "groups:write"];
+/** What the bot is allowed to do: post, message people, look up their Slack name, and invite them to channels. */
+const SLACK_SCOPES = ["chat:write", "chat:write.public", "im:write", "users:read", "channels:manage", "groups:write"];
 /** Opens Slack's "create an app" page with everything filled in. */
 export const slackAppUrl = (name: string) =>
   `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(

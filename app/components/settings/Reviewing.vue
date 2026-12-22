@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MessageKind } from "#shared/forms/types";
-import { MESSAGE_KINDS, MESSAGE_LABEL, PLACEHOLDERS, defaultMessage, renderPlain } from "#shared/forms/messages";
-import { isChannelId } from "#shared/forms/logic";
+import { MESSAGE_KINDS, MESSAGE_LABEL, defaultMessage, messageTokens, missingAnswers, renderPlain } from "#shared/forms/messages";
+import { allFields, isChannelId } from "#shared/forms/logic";
 
 const { id, form, data } = useFormAdmin();
 const s = computed(() => form.value!.settings);
@@ -14,7 +14,10 @@ const message = computed({
     s.value.messages = v.trim() && v !== defaultMessage(kind.value) ? { ...rest, [kind.value]: v } : rest;
   },
 });
-const sample = computed(() => renderPlain(message.value, { name: "Orpheus", form: form.value!.title, reviewerSlackId: null, reviewerName: data.value!.me.name, note: kind.value === "received" ? null : "Great work on the README.", link: data.value!.url }));
+const tokens = computed(() => messageTokens(form.value!.definition, { decision: kind.value !== "received" }));
+const missing = computed(() => missingAnswers(message.value, form.value!.definition));
+const answer = (key: string) => `[${plain(allFields(form.value!.definition).find((f) => f.ref === key || f.id === key)?.label ?? "nothing")}]`;
+const sample = computed(() => renderPlain(message.value, { name: "Orpheus Dino", slackName: "orpheus", email: "orpheus@hackclub.com", answer, form: form.value!.title, reviewerSlackId: null, reviewerName: data.value!.me.name, note: kind.value === "received" ? null : "Great work on the README.", link: data.value!.url }));
 const channels = computed({
   get: () => s.value.acceptSlackChannels,
   set: (v: string[]) => {
@@ -39,10 +42,11 @@ const channels = computed({
       <p v-if="!data!.integrations.slack" class="text-sm text-muted">To message people on Slack, <NuxtLink :to="`/forms/${id}/integrate`" class="text-primary hover:underline">connect your bot</NuxtLink>.</p>
       <PanelToggle v-model="s.notifyOnSubmit" label="Confirm when a response arrives" :disabled="!canMessage" />
       <PanelToggle v-model="s.notifyOnDecision" label="Tell people about decisions" :disabled="!canMessage" />
-      <div v-if="s.notifyOnSubmit || s.notifyOnDecision" class="grid gap-3">
-        <UTabs v-model="kind" size="xs" color="neutral" :content="false" :items="MESSAGE_KINDS.map((k) => ({ label: MESSAGE_LABEL[k], value: k }))" />
-        <UTextarea v-model="message" autoresize :rows="3" aria-label="Message" />
-        <p class="text-xs text-muted"><template v-for="(p, i) in PLACEHOLDERS" :key="p.token"><code>{{ p.token }}</code> {{ p.help }}{{ i < PLACEHOLDERS.length - 1 ? ", " : "" }}</template></p>
+      <div v-if="s.notifyOnSubmit || s.notifyOnDecision" class="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <UTabs v-model="kind" class="overflow-x-auto" size="xs" color="neutral" :content="false" :items="MESSAGE_KINDS.map((k) => ({ label: MESSAGE_LABEL[k], value: k }))" />
+        <SettingsTokenText v-model="message" :tokens="tokens" label="Message" />
+        <p class="text-xs text-muted">Type <code>{</code> to fill in their Slack username, an answer and more.</p>
+        <p v-if="missing.length" class="text-xs text-error">{{ missing.join(", ") }} {{ missing.length === 1 ? "isn't" : "aren't" }} on this form anymore and will be blank.</p>
         <div class="whitespace-pre-wrap rounded-md bg-elevated/60 px-3 py-2.5 text-sm">{{ sample }}</div>
       </div>
     </SettingsGroup>
