@@ -45,5 +45,6 @@ export default defineEventHandler(async (event) => {
   if (!Object.keys(patch).length) return { ok: true, form: editorView(form) };
 
   const [updated] = await db.update(forms).set(patch).where(eq(forms.id, form.id)).returning();
+  if (patch.settings && JSON.stringify(patch.settings.scoring) !== JSON.stringify(form.settings.scoring ?? null)) await rescore(updated!);
   return { ok: true, form: editorView(updated!), problems: definitionProblems(updated!.definition) };
 });

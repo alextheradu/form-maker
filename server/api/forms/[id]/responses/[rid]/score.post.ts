@@ -3,7 +3,7 @@
 // `blind` marks scores given in blind review, without the person's name on screen.
 import { and, desc, eq } from "drizzle-orm";
 import { formVersions, responseEvents, responses } from "../../../../../db/schema";
-import { cleanParts, isHalfStar, overallScore, scoredFields } from "../../../../../../shared/forms/scoring";
+import { cleanParts, isHalfStar, overallScore, scoredFields, withScoring } from "../../../../../../shared/forms/scoring";
 
 export default defineEventHandler(async (event) => {
   const { form, user } = await requireForm(event, "reviewer");
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   const value = Number(body?.score ?? 0);
   if (value !== 0 && !isHalfStar(value)) throw createError({ statusCode: 400, statusMessage: "Scores go from 0.5 to 5 in half steps" });
   const [version] = await db.select({ definition: formVersions.definition }).from(formVersions).where(eq(formVersions.id, r.versionId)).limit(1);
-  const def = version?.definition ?? form.definition;
+  const def = withScoring(version?.definition ?? form.definition, form.settings);
   if (body?.fieldId && !scoredFields(def).some((f) => f.id === body.fieldId)) throw createError({ statusCode: 400, statusMessage: "That question isn't scored" });
   if (!body?.fieldId && scoredFields(def).length) throw createError({ statusCode: 400, statusMessage: "This form scores each question; rate those instead" });
   // Read-modify-write under a row lock, so two quick ratings (or two tabs) can't overwrite each other.
@@ -38,6 +38,6 @@ export default defineEventHandler(async (event) => {
     return { score, parts };
   });
   if (score > 0) await markInReview(r, user.id);
-  const reviewScore = await refreshReviewScore(r.id);
+  const reviewScore = await refreshReviewScore(form, r);
   return { ok: true, score, parts, reviewScore };
 });

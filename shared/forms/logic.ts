@@ -871,6 +871,18 @@ export function sanitizeSettings(raw: unknown, current: FormSettings = DEFAULT_S
     reviewable: bool(r.reviewable, d.reviewable),
     allowSelfDecide: bool(r.allowSelfDecide, d.allowSelfDecide),
     blindReview: bool(r.blindReview, d.blindReview),
+    scoring:
+      r.scoring && typeof r.scoring === "object"
+        ? Object.fromEntries(
+            Object.entries(r.scoring as Record<string, { weight?: unknown; rubric?: unknown } | null>)
+              .slice(0, 200)
+              .flatMap(([id, v]) => {
+                if (cleanId(id) !== id || !v || typeof v !== "object") return [];
+                const rubric = s(v.rubric, LIMITS.help)?.trim();
+                return [[id, { weight: v.weight === 2 || v.weight === 3 ? v.weight : (1 as const), ...(rubric ? { rubric } : {}) }]];
+              }),
+          )
+        : null,
     notifyOnSubmit: bool(r.notifyOnSubmit, d.notifyOnSubmit),
     notifyOnDecision: bool(r.notifyOnDecision, d.notifyOnDecision),
     messages: Object.fromEntries(

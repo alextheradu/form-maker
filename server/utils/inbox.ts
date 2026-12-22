@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { formVersions, responseEvents, responses, type Form, type Response } from "../db/schema";
-import type { ScoreMeta } from "../../shared/forms/scoring";
+import { combineScores, withScoring, type ScoreMeta } from "../../shared/forms/scoring";
 import type { FormDefinition } from "../../shared/forms/types";
 
 export async function requireResponse(event: Parameters<typeof getRouterParam>[0], form: Form): Promise<Response> {
@@ -34,13 +34,26 @@ export async function currentScores(responseIds: string[]): Promise<Map<string, 
   return out;
 }
 
-/** Average of every reviewer's overall score, saved on the response for sorting. */
-export async function refreshReviewScore(responseId: string) {
-  const per = (await currentScores([responseId])).get(responseId);
-  const scores = [...(per?.values() ?? [])].map((m) => m.score).filter((s): s is number => typeof s === "number" && s > 0);
-  const avg = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) / 100 : null;
-  await db.update(responses).set({ reviewScore: avg }).where(eq(responses.id, responseId));
-  return avg;
+/** Everyone's scores together, saved on the response for sorting. */
+export async function refreshReviewScore(form: Form, r: Pick<Response, "id" | "versionId">) {
+  const per = (await currentScores([r.id])).get(r.id);
+  const { total } = combineScores(withScoring(await versionDef(r.versionId), form.settings), [...(per?.values() ?? [])]);
+  await db.update(responses).set({ reviewScore: total }).where(eq(responses.id, r.id));
+  return total;
+}
+
+/** Works every total out again, after the choice of what's scored changed. */
+export async function rescore(form: Form) {
+  const rows = await db.select({ id: responses.id, versionId: responses.versionId, reviewScore: responses.reviewScore }).from(responses).where(eq(responses.formId, form.id));
+  const scores = await currentScores(rows.map((r) => r.id));
+  const defs = new Map<string, FormDefinition>();
+  for (const r of rows) {
+    const per = scores.get(r.id);
+    if (!per && r.reviewScore === null) continue;
+    if (!defs.has(r.versionId)) defs.set(r.versionId, withScoring(await versionDef(r.versionId), form.settings));
+    const { total } = combineScores(defs.get(r.versionId)!, [...(per?.values() ?? [])]);
+    if (total !== r.reviewScore) await db.update(responses).set({ reviewScore: total }).where(eq(responses.id, r.id));
+  }
 }
 
 /** The first score on a new response moves it to In review, so the list shows someone has looked. */

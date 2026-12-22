@@ -3,7 +3,7 @@
 // showing come back around for an unbiased look. ?include=decided adds already-decided ones.
 import { and, eq, inArray, ne, or, isNull } from "drizzle-orm";
 import { files, formVersions, responses } from "../../../db/schema";
-import { isIdentifying, redact, reviewDone, scoredFields } from "../../../../shared/forms/scoring";
+import { isIdentifying, redact, reviewDone, scoredFields, withScoring } from "../../../../shared/forms/scoring";
 import { allFields } from "../../../../shared/forms/logic";
 import type { Answers } from "../../../../shared/forms/types";
 
@@ -20,14 +20,14 @@ export default defineEventHandler(async (event) => {
   const defs = new Map<string, Awaited<ReturnType<typeof versionDef>>>();
   const remaining = [];
   for (const p of pool) {
-    if (!defs.has(p.versionId)) defs.set(p.versionId, await versionDef(p.versionId));
+    if (!defs.has(p.versionId)) defs.set(p.versionId, withScoring(await versionDef(p.versionId), form.settings));
     if (!reviewDone(defs.get(p.versionId)!, p.answers, { signedIn: false, hca: {} }, scores.get(p.id)?.get(user.id), { blindOnly: true })) remaining.push(p);
   }
   if (!remaining.length) return { done: true, remaining: 0, total: pool.length };
   const pick = remaining[Math.floor(Math.random() * remaining.length)]!;
   const [r] = await db.select().from(responses).where(eq(responses.id, pick.id)).limit(1);
   const [version] = await db.select().from(formVersions).where(eq(formVersions.id, r!.versionId)).limit(1);
-  const def = version?.definition ?? form.definition;
+  const def = withScoring(version?.definition ?? form.definition, form.settings);
 
   // No names in the text; identifying answers go in a separate, folded map.
   const names = [r!.snapshot?.name, r!.snapshot?.email?.split("@")[0], r!.snapshot?.slackId].filter((x): x is string => !!x);

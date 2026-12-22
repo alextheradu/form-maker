@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { files, formVersions, responseEvents, responses, users } from "../../../../../db/schema";
-import { isIdentifying, scoredFields } from "../../../../../../shared/forms/scoring";
+import { isIdentifying, scoredFields, withScoring } from "../../../../../../shared/forms/scoring";
 import { allFields } from "../../../../../../shared/forms/logic";
 
 export default defineEventHandler(async (event) => {
   const { form, user, role } = await requireForm(event, "viewer");
   const r = await requireResponse(event, form);
   const [version] = await db.select().from(formVersions).where(eq(formVersions.id, r.versionId)).limit(1);
-  const def = version?.definition ?? form.definition;
+  const def = withScoring(version?.definition ?? form.definition, form.settings);
 
   const events = await db
     .select({ e: responseEvents, actorName: users.name, actorSlack: users.slackId })

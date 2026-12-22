@@ -1,8 +1,9 @@
-// Reviewer scoring (from cont.d). Organizers tick "Score this" on questions; reviewers rate each of
-// those answers in half stars, and the weighted average becomes that reviewer's overall score.
+// Reviewer scoring. Organizers pick which answers get rated; reviewers rate each in half stars. A
+// response's total is the average for each question across reviewers, then across questions by weight.
 
 import { walk } from "./logic";
-import type { Answers, FormDefinition, FormField, Respondent } from "./types";
+import { isInput } from "./fields";
+import type { Answers, FormDefinition, FormField, FormSettings, Respondent, Scoring } from "./types";
 
 /** Rating for one question, keyed by field id. */
 export type ScoreParts = Record<string, number>;
@@ -11,7 +12,32 @@ export const isHalfStar = (v: number) => Number.isFinite(v) && v >= 0.5 && v <= 
 
 export const scoredFields = (def: FormDefinition): FormField[] => def.pages.flatMap((p) => p.fields).filter((f) => f.scored);
 
-export const weightOf = (f: Pick<FormField, "weight">) => (f.weight === 2 || f.weight === 3 ? f.weight : 1);
+export const WEIGHTS: { label: string; value: 1 | 2 | 3 }[] = [
+  { label: "Counts once", value: 1 },
+  { label: "Counts double", value: 2 },
+  { label: "Counts triple", value: 3 },
+];
+
+/** What's rated right now, from the settings or, before anyone touched those, from the questions. */
+export const scoringOf = (def: FormDefinition, settings: Pick<FormSettings, "scoring">): Scoring =>
+  settings.scoring ?? Object.fromEntries(scoredFields(def).map((f) => [f.id, { weight: weightOf(f), ...(f.rubric ? { rubric: f.rubric } : {}) }]));
+
+/** A version's definition with the form's current scoring on it, so old responses follow new choices. */
+export function withScoring(def: FormDefinition, settings: Pick<FormSettings, "scoring">): FormDefinition {
+  if (!settings.scoring) return def;
+  return {
+    ...def,
+    pages: def.pages.map((p) => ({
+      ...p,
+      fields: p.fields.map(({ scored: _s, rubric: _r, weight: _w, ...f }): FormField => {
+        const how = settings.scoring![f.id];
+        return how && isInput(f.type) ? { ...f, scored: true, ...how } : f;
+      }),
+    })),
+  };
+}
+
+export const weightOf = (f: Pick<FormField, "weight">) => (f.weight === 2 || f.weight === 3 ? f.weight : 1) as 1 | 2 | 3;
 
 /** Weighted average of the questions rated so far, to two decimals; null until one is rated. */
 export function overallScore(def: FormDefinition, parts: ScoreParts): number | null {
@@ -24,6 +50,29 @@ export function overallScore(def: FormDefinition, parts: ScoreParts): number | n
     weights += weightOf(f);
   }
   return weights ? Math.round((sum / weights) * 100) / 100 : null;
+}
+
+const mean = (xs: number[]) => Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100;
+
+/** What all reviewers together make of a response. */
+export function combineScores(def: FormDefinition, given: ScoreMeta[]): { total: number | null; parts: ScoreParts; reviewers: number } {
+  const rated = given.map((m) => cleanParts(def, m.parts)).filter((p) => Object.keys(p).length);
+  if (!rated.length) {
+    // One score for the whole response.
+    const scores = given.map((m) => m.score).filter((x): x is number => typeof x === "number" && x > 0);
+    return { total: scores.length ? mean(scores) : null, parts: {}, reviewers: scores.length };
+  }
+  const parts: ScoreParts = {};
+  let sum = 0;
+  let weights = 0;
+  for (const f of scoredFields(def)) {
+    const xs = rated.flatMap((p) => p[f.id] ?? []);
+    if (!xs.length) continue;
+    parts[f.id] = mean(xs);
+    sum += (xs.reduce((a, b) => a + b, 0) / xs.length) * weightOf(f);
+    weights += weightOf(f);
+  }
+  return { total: Math.round((sum / weights) * 100) / 100, parts, reviewers: rated.length };
 }
 
 /** Only ratings for questions this version actually scores, in valid half steps. */

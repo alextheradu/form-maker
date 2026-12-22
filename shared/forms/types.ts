@@ -374,6 +374,7 @@ export const DEFAULT_LABELS: Labels = {
 
 export type MessageKind = "received" | "accepted" | "needs_info" | "rejected";
 
+export type Scoring = Record<string, { weight: 1 | 2 | 3; rubric?: string }>;
 export type FormSettings = {
   /** public: anyone with the link. signed_in: Hack Club sign-in required. */
   access: AccessMode;
@@ -409,6 +410,9 @@ export type FormSettings = {
   allowSelfDecide: boolean;
   /** Blind review hides names and identifying answers. */
   blindReview: boolean;
+
+  /** Answers reviewers rate, by question. Null: whatever the questions themselves say (`scored`). */
+  scoring: Scoring | null;
 
   /** Slack DM to them when we get it (needs Slack set up and a sign-in). */
   notifyOnSubmit: boolean;
@@ -452,6 +456,7 @@ export const DEFAULT_SETTINGS: FormSettings = {
   reviewable: false,
   allowSelfDecide: false,
   blindReview: true,
+  scoring: null,
   notifyOnSubmit: false,
   notifyOnDecision: true,
   messages: {},

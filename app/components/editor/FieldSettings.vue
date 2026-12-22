@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { HCA_KEYS, type FieldWidth, type FormField, type Prefill } from "#shared/forms/types";
+import { WEIGHTS } from "#shared/forms/scoring";
 import { SOCIALS } from "#shared/forms/social";
 import { FIELDS, hasOptions, isInput, isQuizzable, isUpload, takesOptions } from "#shared/forms/fields";
 
@@ -25,7 +26,7 @@ const suffix = bind("suffix");
 const src = bind("src");
 const height = bind("height");
 const showIf = bind("showIf");
-const rubric = bind("rubric");
+const { scoring, rate } = useScoring();
 
 const typeItems = computed(() => [
   PALETTE_ITEMS.filter((i, n, all) => i.type !== f.value.type && isInput(i.type) === input.value && all.findIndex((x) => x.key === i.key) === n).map((i) => ({ label: i.label, icon: i.icon, onSelect: () => editor.changeType(f.value.id, i) })),
@@ -260,10 +261,10 @@ const correct = computed<string | string[] | undefined>({
     </PanelSection>
 
     <PanelSection v-if="visible && reviewable" title="Reviewing" collapsed>
-      <PanelToggle label="Reviewers rate this answer" :model-value="f.scored" @update:model-value="set({ scored: $event })" />
-      <template v-if="f.scored">
-        <UFormField label="What to look for"><UTextarea v-model="rubric" autoresize :rows="2" /></UFormField>
-        <UFormField label="Weight"><USelect :model-value="f.weight ?? 1" :items="[{ label: 'Normal', value: 1 }, { label: 'Double', value: 2 }, { label: 'Triple', value: 3 }]" @update:model-value="set({ weight: $event === 1 ? undefined : $event })" /></UFormField>
+      <PanelToggle label="Reviewers rate this answer" :model-value="!!scoring[f.id]" @update:model-value="rate(f.id, $event ? {} : null)" />
+      <template v-if="scoring[f.id]">
+        <UFormField label="What to look for"><UTextarea :model-value="scoring[f.id]!.rubric ?? ''" autoresize :rows="2" @update:model-value="rate(f.id, { rubric: String($event) || undefined })" /></UFormField>
+        <UFormField label="Weight"><USelect :model-value="scoring[f.id]!.weight" :items="WEIGHTS" @update:model-value="rate(f.id, { weight: $event })" /></UFormField>
       </template>
       <PanelToggle label="Hide in blind review" description="For answers that say who someone is." :model-value="f.identifying" @update:model-value="set({ identifying: $event })" />
     </PanelSection>

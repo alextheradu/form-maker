@@ -16,7 +16,7 @@ A form builder for Hack Club: a drag-and-drop editor, logic, your own design, Ha
 
 **Hack Club.** Sign in with Hack Club Auth. Limit a form to verified or YSWS-eligible people, and fill in (and lock) names, emails, Slack IDs and addresses from their account.
 
-**Results.** A table with filters and CSV/JSON export, unfinished responses, per-question charts and drop-off analytics. Forms can also be reviewed: accept, reject or ask for more, with Slack or email messages, rubrics, weighted scores, blind review and notes.
+**Results.** A table with filters and CSV/JSON export, unfinished responses, per-question charts and drop-off analytics. Forms can also be reviewed: accept, reject or ask for more, with Slack or email messages, blind review and notes. Pick which answers get rated and how much each counts, and everyone is ranked by the average across reviewers.
 
 **Scheduling and payments.** A scheduling field offers times from your weekly hours, skips what a connected calendar (any private iCal address) marks busy, never books a slot past its capacity, and attaches an invite to emails. A payment field uses your own Stripe account, for a fixed price or a calculated total. The card is held while the form is filled in and charged only when the response is saved.
 

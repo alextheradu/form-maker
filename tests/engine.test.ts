@@ -5,7 +5,7 @@ import { walk, validateAnswers, interpolate, sanitizeDefinition, definitionProbl
 import { busyTimes } from "../server/utils/ical";
 import { toMarkdown } from "../app/components/form/richtext";
 import { defaultSchedule, openSlots, possibleSlots, toIcs } from "../shared/forms/schedule";
-import { publicDefinition } from "../shared/forms/scoring";
+import { combineScores, publicDefinition, scoredFields, scoringOf, withScoring } from "../shared/forms/scoring";
 import { socialLink } from "../shared/forms/social";
 import { canDropBeside, moveField, removeField, toRows, toSections } from "../shared/forms/rows";
 import { displayAnswer } from "../shared/forms/fields";
@@ -338,4 +338,19 @@ test("replies from someone's own AI", () => {
   const prompt = themePrompt({ repo: "hackclub/disposition", prompt: "Match it" });
   assert.match(prompt, /https:\/\/github\.com\/hackclub\/disposition/);
   assert.match(prompt, /REQUEST: Match it/);
+});
+
+test("scoring: averages per question across reviewers, then by weight; settings win over old versions", () => {
+  const def = sanitizeDefinition({ pages: [{ id: "p_a", fields: [{ id: "f_a", type: "long_text", label: "Why", scored: true }, { id: "f_b", type: "long_text", label: "What" }, { id: "f_c", type: "email", label: "Email" }] }] });
+  assert.deepEqual(scoringOf(def, { scoring: null }), { f_a: { weight: 1 } });
+  const { scoring } = sanitizeSettings({ scoring: { f_a: { weight: 1 }, f_b: { weight: 3, rubric: " Detail " }, "bad id": {}, f_c: null, f_gone: { weight: 9 } } });
+  assert.deepEqual(scoring, { f_a: { weight: 1 }, f_b: { weight: 3, rubric: "Detail" }, f_gone: { weight: 1 } });
+  const now = withScoring(def, { scoring });
+  assert.deepEqual(scoredFields(now).map((f) => f.id), ["f_a", "f_b"]);
+  // Ada rated both, Bo only the first: the missing one doesn't count as zero.
+  assert.deepEqual(combineScores(now, [{ score: 1, parts: { f_a: 5, f_b: 2 } }, { score: 1, parts: { f_a: 3 } }]), { total: 2.5, parts: { f_a: 4, f_b: 2 }, reviewers: 2 });
+  assert.deepEqual(combineScores(now, [{ score: 4, parts: {} }, { score: 3 }]), { total: 3.5, parts: {}, reviewers: 2 });
+  assert.equal(combineScores(now, []).total, null);
+  assert.deepEqual(scoredFields(withScoring(def, { scoring: {} })), []);
+  assert.ok(!JSON.stringify(publicDefinition(now)).includes("Detail"));
 });

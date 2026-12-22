@@ -34,6 +34,7 @@ const channels = computed({
         <PanelToggle v-model="s.allowSelfDecide" label="Let reviewers decide their own response" description="Useful for testing." />
       </template>
     </SettingsGroup>
+    <SettingsScoring v-if="s.reviewable" />
     <SettingsGroup v-if="s.reviewable" title="Messages" :description="data!.integrations.slack ? 'Sent as a Slack DM, or by email when there is no Slack ID.' : canMessage ? 'Sent by email.' : 'Needs a Slack bot, or email set up on the server.'">
       <p v-if="!data!.integrations.slack" class="text-sm text-muted">To message people on Slack, <NuxtLink :to="`/forms/${id}/integrate`" class="text-primary hover:underline">connect your bot</NuxtLink>.</p>
       <PanelToggle v-model="s.notifyOnSubmit" label="Confirm when a response arrives" :disabled="!canMessage" />
