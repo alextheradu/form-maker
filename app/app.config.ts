@@ -1,7 +1,15 @@
 export default defineAppConfig({
   ui: {
     colors: { primary: "blue", neutral: "zinc" },
-    button: { slots: { base: "font-medium cursor-pointer" }, defaultVariants: { size: "md" } },
+    // Hovering darkens a button. Fading it, the default, looks the same as being disabled.
+    button: {
+      slots: { base: "font-medium cursor-pointer disabled:opacity-50 aria-disabled:opacity-50" },
+      compoundVariants: [
+        { color: "primary", variant: "solid", class: "hover:bg-(--ui-color-primary-600) active:bg-(--ui-color-primary-700)" },
+        { color: "error", variant: "solid", class: "hover:bg-(--ui-color-error-600) active:bg-(--ui-color-error-700)" },
+      ],
+      defaultVariants: { size: "md" },
+    },
     formField: { slots: { label: "font-medium text-default", description: "text-muted text-xs", help: "text-xs" }, defaultVariants: { size: "sm" } },
     input: { slots: { root: "w-full" }, defaultVariants: { size: "md" } },
     textarea: { slots: { root: "w-full" } },
