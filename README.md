@@ -22,7 +22,7 @@ A form builder for Hack Club: a drag-and-drop editor, logic, your own design, Ha
 
 **PDFs.** Download any response as a PDF, or offer one on the ending page.
 
-**Integrations.** Airtable (creates a record per response and updates it on edits), Slack, Discord, email and signed webhooks. Embeds inline, as a popup or as a side panel.
+**Integrations.** Airtable (creates a record per response and updates it on edits), Slack through your own bot (channel posts, messages to respondents, channel invites), Discord, email and signed webhooks. Embeds inline, as a popup or as a side panel.
 
 ## Run it locally
 
@@ -39,7 +39,7 @@ Open http://localhost:3000. With `DEV_LOGIN=1` you can sign in as made-up people
 1. **Make a Hack Club Auth app** at auth.hackclub.com with redirect URI `https://<your-domain>/auth/callback`.
 2. **Create the app in Orchard** from this repo (it has a Dockerfile). Port **3000**, reach **Public link**.
 3. **Add a Postgres database** in the same project and bind it to the app as `DATABASE_URL` (Variables → Use a resource). Migrations run on start.
-4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `AI_BASE_URL=https://ai.hackclub.com/proxy/v1` and `AI_MODEL=anthropic/claude-opus-5.5` for Hack Club AI (people add their own key when they sign up; `AI_API_KEY` is only for admins without one), `SLACK_BOT_TOKEN`, `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
+4. **Set variables** (see `.env.example`): `BASE_URL`, `NUXT_APP_SECRET` (secret, 32+ chars, e.g. `openssl rand -base64 32`), `HCA_CLIENT_ID`, `HCA_CLIENT_SECRET` (secret). The rest are optional: `ADMIN_IDS`, `ALLOWED_CREATORS`, `AI_BASE_URL=https://ai.hackclub.com/proxy/v1` and `AI_MODEL=anthropic/claude-opus-5.5` for Hack Club AI (people add their own key when they sign up; `AI_API_KEY` is only for admins without one), `SMTP_URL`/`SMTP_FROM`, `TURNSTILE_*`, `S3_*`.
 5. **Deploy.** The health check is `GET /api/health`.
 
 Every external endpoint (Hack Club Auth, the AI API, GitHub, Slack, Airtable, Stripe, Turnstile, Google Fonts, the Hack Club assets CDN) can be pointed elsewhere with a variable. `.env.example` lists them with their defaults.

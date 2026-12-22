@@ -4,7 +4,7 @@ export type Me = {
   canCreate: boolean;
   isAdmin: boolean;
 };
-export type Meta = { appName: string; ai: { name: string; keyUrl: string }; slack: boolean; email: boolean; captcha: boolean; maxUploadMb: number; hcaConfigured: boolean; devLogin: boolean };
+export type Meta = { appName: string; ai: { name: string; keyUrl: string }; email: boolean; captcha: boolean; maxUploadMb: number; hcaConfigured: boolean; devLogin: boolean };
 
 export function useMe() {
   const me = useState<Me | null>("me", () => null);

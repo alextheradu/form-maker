@@ -13,43 +13,39 @@ import { STATUS_LABEL, type FileRef, type FormDefinition, type MessageKind, type
 
 // ---------- Slack ----------
 
-export const slackEnabled = () => !!env.slackBotToken;
+/** People's own words can't become mentions or links. */
+export const slackText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-async function slackApi(method: string, body: Record<string, unknown>) {
-  const res = await fetch(`${env.slackApiUrl}/${method}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.slackBotToken}`, "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
-  });
-  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  if (!json.ok) throw new Error(`Slack ${method}: ${json.error ?? res.status}`);
-  return json;
-}
-
-export async function slackDm(slackId: string, text: string) {
-  if (!slackEnabled()) return false;
-  await slackApi("chat.postMessage", { channel: slackId, text, unfurl_links: false, unfurl_media: false });
-  return true;
-}
-
-export async function slackInvite(channelId: string, slackId: string) {
-  if (!slackEnabled()) throw new Error("Slack isn't set up");
-  try {
-    await slackApi("conversations.invite", { channel: channelId, users: slackId });
-  } catch (e) {
-    if (e instanceof Error && e.message.includes("already_in_channel")) return;
-    throw e;
-  }
-}
-
-async function slackPost(form: Form, text: string) {
+async function slackPost(form: Form, bot: SlackBot | null, text: string) {
   const s = form.settings;
   if (s.slackWebhookUrl) {
     const res = await fetch(s.slackWebhookUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`Slack webhook ${res.status}`);
   }
-  if (s.slackChannelId && slackEnabled()) await slackApi("chat.postMessage", { channel: s.slackChannelId, text, unfurl_links: false });
+  if (s.slackChannelId && bot) await bot.post(s.slackChannelId, text);
+}
+
+type Outgoing = { slack: string; subject: string; email: string };
+/** Reaches someone on Slack, or by email when there's no bot or Slack didn't work. Says how it went. */
+async function reach(bot: SlackBot | null, r: Response, m: Outgoing): Promise<{ via: "slack" | "email" | null; lines: string[] }> {
+  const lines: string[] = [];
+  if (bot && r.snapshot?.slackId) {
+    try {
+      await bot.dm(r.snapshot.slackId, m.slack);
+      return { via: "slack", lines: ["Sent them a Slack DM"] };
+    } catch (e) {
+      lines.push(`Slack DM failed: ${(e as Error).message}`);
+    }
+  }
+  if (r.snapshot?.email && emailEnabled()) {
+    try {
+      await sendEmail(r.snapshot.email, m.subject, m.email);
+      return { via: "email", lines: [...lines, "Emailed them"] };
+    } catch (e) {
+      lines.push(`Email failed: ${(e as Error).message}`);
+    }
+  }
+  return { via: null, lines: lines.length ? lines : ["Couldn't notify them: no Slack bot or email to reach them with"] };
 }
 
 // ---------- email ----------
@@ -149,13 +145,15 @@ export async function onSubmitted(form: Form, version: FormVersion, r: Response,
   const who = r.snapshot?.name ?? r.snapshot?.email ?? "Someone";
   const event: WebhookEvent = firstSubmit ? "response.submitted" : "response.updated";
 
+  const bot = firstSubmit && (s.slackChannelId || s.notifyOnSubmit) ? await slackBot(form.id) : null;
+
   tasks.push(fireWebhooks(form, event, def, r), runIntegrations(form, def, r, files, firstSubmit));
 
   if (firstSubmit) {
     // Team channel / inbox
     if (s.slackWebhookUrl || s.slackChannelId) {
-      const lines = answerLines(def, r, files, 6).map((l) => `• ${l.length > 200 ? `${l.slice(0, 200)}…` : l}`);
-      tasks.push(slackPost(form, `New response to *${form.title}* from ${who}\n${lines.join("\n")}\n<${adminLink(form, r)}|Open it>`).catch((e) => console.error("[notify] slack channel", e.message)));
+      const lines = answerLines(def, r, files, 6).map((l) => slackText(l)).map((l) => `• ${l.length > 200 ? `${l.slice(0, 200)}…` : l}`);
+      tasks.push(slackPost(form, bot, `New response to *${slackText(form.title)}* from ${slackText(who)}\n${lines.join("\n")}\n<${adminLink(form, r)}|Open it>`).catch((e) => console.error("[notify] slack channel", e.message)));
     }
     if (s.notifyEmails.length) {
       tasks.push(
@@ -164,15 +162,17 @@ export async function onSubmitted(form: Form, version: FormVersion, r: Response,
         ),
       );
     }
-    // The person who sent it
-    if (s.notifyOnSubmit && r.snapshot?.slackId) {
-      const text = renderMessage(s.messages.received ?? defaultMessage("received"), { name: r.snapshot.name, form: form.title, reviewerSlackId: null, note: null, link: formLink(form) });
+    // The person who sent it. The confirmation email below already covers people without Slack.
+    if (s.notifyOnSubmit && (bot || !s.emailConfirmation.enabled)) {
+      const ctx = { name: r.snapshot?.name ?? null, form: form.title, reviewerSlackId: null, note: null, link: formLink(form) };
+      const template = s.messages.received ?? defaultMessage("received");
+      const target = s.emailConfirmation.enabled && r.snapshot ? { ...r, snapshot: { ...r.snapshot, email: null } } : r;
+      const text = renderMessage(template, ctx);
       tasks.push(
-        slackDm(r.snapshot.slackId, text)
-          .then(async (sent) => {
-            if (sent) await recordEvent(r.id, "notify", text, { kind: "received", via: "slack" });
-          })
-          .catch((e) => console.error("[notify] received DM", e.message)),
+        reach(bot, target, { slack: text, subject: `${form.title}: we got your response`, email: renderPlain(template, ctx) }).then(async ({ via, lines }) => {
+          if (via) await recordEvent(r.id, "notify", text, { kind: "received", via });
+          else console.error("[notify] received message:", lines.join("; "));
+        }),
       );
     }
     const ec = s.emailConfirmation;
@@ -198,27 +198,17 @@ export async function onDecided(form: Form, version: FormVersion, r: Response, k
   const tasks: Promise<unknown>[] = [fireWebhooks(form, "response.decided", version.definition, r)];
   const ctx = { name: r.snapshot?.name ?? null, form: form.title, reviewerSlackId: reviewer.slackId, reviewerName: reviewer.name, note: r.decisionNote, link: formLink(form) };
   const template = s.messages[kind] ?? defaultMessage(kind);
-  if (notify) {
-    if (r.snapshot?.slackId && slackEnabled()) {
-      tasks.push(
-        slackDm(r.snapshot.slackId, renderMessage(template, ctx))
-          .then(() => lines.push("Sent them a Slack DM"))
-          .catch((e) => lines.push(`Slack DM failed: ${e.message}`)),
-      );
-    } else if (r.snapshot?.email && emailEnabled()) {
-      tasks.push(
-        sendEmail(r.snapshot.email, `${form.title}: ${STATUS_LABEL[r.status]}`, renderPlain(template, ctx))
-          .then(() => lines.push("Emailed them"))
-          .catch((e) => lines.push(`Email failed: ${e.message}`)),
-      );
-    } else lines.push("Couldn't notify them: no Slack ID or email, or Slack/email isn't set up");
-  }
-  if (kind === "accepted" && s.acceptSlackChannels.length) {
-    if (!r.snapshot?.slackId) lines.push("Couldn't add them to Slack channels: no Slack ID");
+  const invites = kind === "accepted" ? s.acceptSlackChannels : [];
+  const bot = notify || invites.length ? await slackBot(form.id) : null;
+  if (notify) tasks.push(reach(bot, r, { slack: renderMessage(template, ctx), subject: `${form.title}: ${STATUS_LABEL[r.status]}`, email: renderPlain(template, ctx) }).then((res) => lines.push(...res.lines)));
+  if (invites.length) {
+    if (!bot) lines.push("Couldn't add them to Slack channels: this form has no Slack bot");
+    else if (!r.snapshot?.slackId) lines.push("Couldn't add them to Slack channels: no Slack ID");
     else
-      for (const ch of s.acceptSlackChannels)
+      for (const ch of invites)
         tasks.push(
-          slackInvite(ch, r.snapshot.slackId)
+          bot
+            .invite(ch, r.snapshot.slackId)
             .then(() => lines.push(`Added them to Slack channel ${ch}`))
             .catch((e) => lines.push(`Couldn't add them to ${ch}: ${e.message}`)),
         );

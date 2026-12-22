@@ -1,7 +1,7 @@
 // Accounts a form is connected to: places responses go (Airtable, Discord) and services fields use
 // (Airtable records, Stripe, a calendar). Shared between the Integrate tab, the editor and the server.
 
-export const INTEGRATION_TYPES = ["airtable", "discord", "stripe", "calendar"] as const;
+export const INTEGRATION_TYPES = ["airtable", "slack", "discord", "stripe", "calendar"] as const;
 export type IntegrationType = (typeof INTEGRATION_TYPES)[number];
 
 /** What an Airtable column is filled with: a question's id, or something about the response itself. */
@@ -28,7 +28,9 @@ export type DiscordConfig = { mention: string; includeAnswers: boolean };
 /** The publishable key goes to the browser by design; the secret key is stored encrypted. */
 export type StripeConfig = { publishableKey: string };
 export type CalendarConfig = { name: string };
-export type IntegrationConfig = AirtableConfig | DiscordConfig | StripeConfig | CalendarConfig;
+/** Read from Slack when the bot is connected, never typed in. */
+export type SlackConfig = { team: string; bot: string; canInvite: boolean };
+export type IntegrationConfig = AirtableConfig | SlackConfig | DiscordConfig | StripeConfig | CalendarConfig;
 
 export type IntegrationView = {
   id: string;
@@ -68,7 +70,15 @@ export const cleanStripeConfig = (raw: unknown): StripeConfig | null => {
   return /^pk_(test|live)_\w{10,}$/.test(publishableKey) ? { publishableKey } : null;
 };
 export const STRIPE_SECRET = /^(sk|rk)_(test|live)_\w{10,}$/;
+export const SLACK_BOT_TOKEN = /^xoxb-[\w-]{20,300}$/;
+/** What the bot is allowed to do: post, message people, and invite them to channels. */
+const SLACK_SCOPES = ["chat:write", "chat:write.public", "im:write", "channels:manage", "groups:write"];
+/** Opens Slack's "create an app" page with everything filled in. */
+export const slackAppUrl = (name: string) =>
+  `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(
+    JSON.stringify({ display_information: { name: name.slice(0, 35) }, features: { bot_user: { display_name: name.slice(0, 35), always_online: true } }, oauth_config: { scopes: { bot: SLACK_SCOPES } }, settings: { org_deploy_enabled: false, socket_mode_enabled: false } }),
+  )}`;
 export const cleanCalendarConfig = (raw: unknown): CalendarConfig => ({ name: str((raw as Partial<CalendarConfig> | null)?.name, 100) || "Calendar" });
 
 export const cleanConfig = (type: IntegrationType, raw: unknown): IntegrationConfig | null =>
-  type === "airtable" ? cleanAirtableConfig(raw) : type === "discord" ? cleanDiscordConfig(raw) : type === "stripe" ? cleanStripeConfig(raw) : cleanCalendarConfig(raw);
+  type === "airtable" ? cleanAirtableConfig(raw) : type === "slack" ? null : type === "discord" ? cleanDiscordConfig(raw) : type === "stripe" ? cleanStripeConfig(raw) : cleanCalendarConfig(raw);

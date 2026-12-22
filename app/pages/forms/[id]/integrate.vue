@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AirtableConfig, CalendarConfig, DiscordConfig, IntegrationType, IntegrationView, StripeConfig } from "#shared/integrations";
+import type { AirtableConfig, CalendarConfig, DiscordConfig, IntegrationType, IntegrationView, SlackConfig, StripeConfig } from "#shared/integrations";
 
 const admin = useFormAdmin();
 if (!admin.can("editor")) await navigateTo(`/forms/${admin.id}/results`, { replace: true });
@@ -7,7 +7,8 @@ const { form } = admin;
 const s = computed(() => form.value!.settings);
 const { all, refresh } = useConnections(admin.id);
 onMounted(refresh);
-const connected = computed(() => all.value ?? []);
+const connected = computed(() => (all.value ?? []).filter((i) => i.type !== "slack"));
+const slackBot = computed(() => all.value?.find((i) => i.type === "slack") ?? null);
 const { ask } = useConfirm();
 
 const editing = ref<{ type: IntegrationType; row: IntegrationView | null } | null>(null);
@@ -15,7 +16,7 @@ const slackOpen = ref(false);
 const webhookOpen = ref(false);
 const APPS = [
   { key: "airtable", name: "Airtable", icon: "i-simple-icons-airtable", color: "#18BFFF", text: "Add each response to a table, and keep it updated.", open: () => (editing.value = { type: "airtable", row: null }) },
-  { key: "slack", name: "Slack", icon: "i-simple-icons-slack", color: "#4A154B", text: "Post new responses in a channel.", open: () => (slackOpen.value = true) },
+  { key: "slack", name: "Slack", icon: "i-simple-icons-slack", color: "#4A154B", text: "Post responses, message people and invite them, with your own bot.", open: () => (slackOpen.value = true) },
   { key: "discord", name: "Discord", icon: "i-simple-icons-discord", color: "#5865F2", text: "Post new responses in a channel.", open: () => (editing.value = { type: "discord", row: null }) },
   { key: "stripe", name: "Stripe", icon: "i-simple-icons-stripe", color: "#635BFF", text: "Take card payments with a payment field.", open: () => (editing.value = { type: "stripe", row: null }) },
   { key: "calendar", name: "Calendar", icon: "i-lucide-calendar", color: "var(--ui-text)", text: "Hide scheduling times when you're busy.", open: () => (editing.value = { type: "calendar", row: null }) },
@@ -52,7 +53,7 @@ const menu = (i: IntegrationView) => [
   ],
   [{ label: "Disconnect", icon: "i-lucide-unplug", color: "error" as const, onSelect: () => remove(i) }],
 ];
-const slackOn = computed(() => !!(s.value.slackWebhookUrl || s.value.slackChannelId));
+const slackOn = computed(() => !!(slackBot.value || s.value.slackWebhookUrl || s.value.slackChannelId));
 const hooks = computed(() => s.value.webhooks.filter((w) => w.url));
 const anything = computed(() => connected.value.length || slackOn.value || hooks.value.length);
 </script>
@@ -75,7 +76,10 @@ const anything = computed(() => connected.value.length || slackOn.value || hooks
           </li>
           <li v-if="slackOn" class="flex items-center gap-3 px-4 py-3">
             <UIcon :name="appOf('slack').icon" class="size-5" :style="{ color: appOf('slack').color }" />
-            <p class="flex-1 text-sm font-medium">Slack <span class="font-normal text-muted">{{ s.slackChannelId || "Incoming webhook" }}</span></p>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-medium">Slack <span class="font-normal text-muted">{{ [slackBot && `@${(slackBot.config as SlackConfig).bot} in ${(slackBot.config as SlackConfig).team}`, slackBot && s.slackChannelId, s.slackWebhookUrl && "Incoming webhook"].filter(Boolean).join(", ") || "Needs a bot to post" }}</span></p>
+              <p v-if="slackBot?.lastError" class="truncate text-xs text-error" :title="slackBot.lastError">{{ slackBot.lastError }}</p>
+            </div>
             <UButton size="sm" color="neutral" variant="outline" label="Edit" @click="slackOpen = true" />
           </li>
           <li v-if="hooks.length" class="flex items-center gap-3 px-4 py-3">
@@ -98,7 +102,7 @@ const anything = computed(() => connected.value.length || slackOn.value || hooks
     <IntegrateDiscord v-if="editing?.type === 'discord'" :row="editing.row" @close="editing = null" @saved="refresh()" />
     <IntegrateStripe v-if="editing?.type === 'stripe'" :row="editing.row" @close="editing = null" @saved="refresh()" />
     <IntegrateCalendar v-if="editing?.type === 'calendar'" :row="editing.row" @close="editing = null" @saved="refresh()" />
-    <IntegrateSlack v-model:open="slackOpen" />
+    <IntegrateSlack v-model:open="slackOpen" :bot="slackBot" @changed="refresh()" />
     <IntegrateWebhooks v-model:open="webhookOpen" />
   </div>
 </template>

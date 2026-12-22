@@ -34,6 +34,7 @@ export type AdminData = {
   counts: Record<string, number>;
   versions: { id: string; version: number; title: string; publishedAt: string; publishedBy: string | null }[];
   url: string;
+  /** `slack`: this form has a bot. The others are set up on the server. */
   integrations: { slack: boolean; email: boolean; captcha: boolean };
 };
 

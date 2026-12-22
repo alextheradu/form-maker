@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     patch.lastError = null;
   }
   if (typeof body.secret === "string" && body.secret.trim()) {
-    await checkCredentials(row.type, patch.config ?? row.config, body.secret.trim());
+    patch.config = await checkCredentials(row.type, patch.config ?? row.config, body.secret.trim());
     patch.secret = seal(body.secret.trim());
     patch.lastError = null;
   }

@@ -3,7 +3,7 @@ import type { MessageKind } from "#shared/forms/types";
 import { MESSAGE_KINDS, MESSAGE_LABEL, PLACEHOLDERS, defaultMessage, renderPlain } from "#shared/forms/messages";
 import { isChannelId } from "#shared/forms/logic";
 
-const { form, data } = useFormAdmin();
+const { id, form, data } = useFormAdmin();
 const s = computed(() => form.value!.settings);
 const canMessage = computed(() => data.value!.integrations.slack || data.value!.integrations.email);
 const kind = ref<MessageKind>("accepted");
@@ -34,8 +34,9 @@ const channels = computed({
         <PanelToggle v-model="s.allowSelfDecide" label="Let reviewers decide their own response" description="Useful for testing." />
       </template>
     </SettingsGroup>
-    <SettingsGroup v-if="s.reviewable" title="Messages" :description="data!.integrations.slack ? 'Sent as a Slack DM, or by email when there is no Slack ID.' : canMessage ? 'Sent by email.' : 'Needs Slack or email set up on the server.'">
-      <PanelToggle v-model="s.notifyOnSubmit" label="Confirm when a response arrives" :disabled="!data!.integrations.slack" />
+    <SettingsGroup v-if="s.reviewable" title="Messages" :description="data!.integrations.slack ? 'Sent as a Slack DM, or by email when there is no Slack ID.' : canMessage ? 'Sent by email.' : 'Needs a Slack bot, or email set up on the server.'">
+      <p v-if="!data!.integrations.slack" class="text-sm text-muted">To message people on Slack, <NuxtLink :to="`/forms/${id}/integrate`" class="text-primary hover:underline">connect your bot</NuxtLink>.</p>
+      <PanelToggle v-model="s.notifyOnSubmit" label="Confirm when a response arrives" :disabled="!canMessage" />
       <PanelToggle v-model="s.notifyOnDecision" label="Tell people about decisions" :disabled="!canMessage" />
       <div v-if="s.notifyOnSubmit || s.notifyOnDecision" class="grid gap-3">
         <UTabs v-model="kind" size="xs" color="neutral" :content="false" :items="MESSAGE_KINDS.map((k) => ({ label: MESSAGE_LABEL[k], value: k }))" />
@@ -45,7 +46,7 @@ const channels = computed({
       </div>
     </SettingsGroup>
     <SettingsGroup v-if="s.reviewable" title="When accepted">
-      <UFormField label="Invite to Slack channels" :description="data!.integrations.slack ? 'Channel IDs. The bot has to be in private channels.' : 'Needs a Slack bot token on the server.'"><UInputTags v-model="channels" :disabled="!data!.integrations.slack" placeholder="C0123ABCDEF" /></UFormField>
+      <UFormField label="Invite to Slack channels" :description="data!.integrations.slack ? 'Channel IDs. The bot has to be in private channels.' : 'Connect your Slack bot under Integrate first.'"><UInputTags v-model="channels" :disabled="!data!.integrations.slack" placeholder="C0123ABCDEF" /></UFormField>
     </SettingsGroup>
   </div>
 </template>

@@ -81,9 +81,6 @@ export const env = {
   get slackApiUrl() {
     return url("SLACK_API_URL", "https://slack.com/api");
   },
-  get slackBotToken() {
-    return process.env.SLACK_BOT_TOKEN ?? "";
-  },
   /** Airtable's Web API. Change it for a proxy. */
   get airtableApiUrl() {
     return url("AIRTABLE_API_URL", "https://api.airtable.com/v0");

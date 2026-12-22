@@ -1,11 +1,19 @@
 // Checks an account actually works before it's saved, so mistakes show up right away.
-import { cleanStripeConfig, DISCORD_WEBHOOK, STRIPE_SECRET, type IntegrationConfig, type IntegrationType } from "../../shared/integrations";
+import { cleanStripeConfig, DISCORD_WEBHOOK, SLACK_BOT_TOKEN, STRIPE_SECRET, type IntegrationConfig, type IntegrationType } from "../../shared/integrations";
 
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage });
 
-export async function checkCredentials(type: IntegrationType, config: IntegrationConfig | null, secret: string) {
-  if (!secret || secret.length > 2000) throw bad({ airtable: "Paste an Airtable token", discord: "Paste a webhook URL from Discord", stripe: "Paste your Stripe secret key", calendar: "Paste the calendar's address" }[type]);
+/** Returns the config to save: for Slack that's whose bot it turned out to be. */
+export async function checkCredentials(type: IntegrationType, config: IntegrationConfig | null, secret: string): Promise<IntegrationConfig> {
+  if (!secret || secret.length > 2000) throw bad({ airtable: "Paste an Airtable token", slack: "Paste the bot's token", discord: "Paste a webhook URL from Discord", stripe: "Paste your Stripe secret key", calendar: "Paste the calendar's address" }[type]);
   if (type === "discord" && !DISCORD_WEBHOOK.test(secret)) throw bad("Paste a webhook URL from Discord (it starts with https://discord.com/api/webhooks/)");
+  if (type === "slack") {
+    if (/^xox[pe]/.test(secret)) throw bad("That's a user token, which would post as you. Use the Bot User OAuth Token, which starts with xoxb-");
+    if (!SLACK_BOT_TOKEN.test(secret)) throw bad("Bot tokens start with xoxb-");
+    return slackIdentity(secret).catch((e: Error) => {
+      throw bad(e.message);
+    });
+  }
   if (type === "airtable" && !config) throw bad("Pick a base and a table");
   if (type === "stripe") {
     const keys = cleanStripeConfig(config);
@@ -20,4 +28,5 @@ export async function checkCredentials(type: IntegrationType, config: Integratio
     await fetchCalendar(secret).catch((e: Error) => {
       throw bad(`Couldn't read that calendar: ${e.message}`);
     });
+  return config!;
 }
